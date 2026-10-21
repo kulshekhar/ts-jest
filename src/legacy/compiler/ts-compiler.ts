@@ -275,14 +275,8 @@ export class TsCompiler implements TsCompilerInstance {
    *   - Anything else (Node10 / Classic / unset) passes through or falls back
    *     to Node10. These pairings are valid with every forced module kind.
    *
-   * Compatibility: `ModuleResolutionKind.Bundler` was introduced in
-   * TypeScript 5.0. ts-jest declares `peerDependencies: { typescript: ">=4.3 <7" }`,
-   * so the Bundler member is `undefined` at runtime on TypeScript 4.3 - 4.9.
-   * The Node16/NodeNext substitution falls back to Node10 in that case
-   * (`bundlerResolution` below) to keep the function deterministic across the
-   * full supported range. Users on TypeScript < 5 can never have set Bundler in
-   * tsconfig (the parser rejects it), so the user-supplied-Bundler branch is
-   * unreachable there and needs no separate guard.
+   * All supported TypeScript versions provide `ModuleResolutionKind.Bundler`.
+   * Fall back to Node10 if a custom compiler omits that enum member.
    */
   private resolveCompatibleModuleResolution(
     forcedModule: ts.ModuleKind,
@@ -323,7 +317,7 @@ export class TsCompiler implements TsCompilerInstance {
    * module kinds (`AMD` / `UMD` / `System` / `None`) remain Bundler-incompatible
    * on every TypeScript version. The version is detected at runtime from
    * `this._ts.version` so the function stays correct across the full
-   * peerDependency range (`>=4.3 <7`).
+   * peer dependency range (`>=5.8 <7`).
    *
    * @see https://www.typescriptlang.org/tsconfig/#moduleResolution
    */
