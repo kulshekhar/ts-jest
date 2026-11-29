@@ -437,7 +437,7 @@ export class ConfigSet {
         isolatedModules: this.isolatedModules,
         diagnostics: this._diagnostics,
         transformers: Object.values(this.resolvedTransformers)
-          .reduce((prevVal, currentVal) => [...prevVal, currentVal])
+          .flat()
           .map((transformer: AstTransformerDesc) => `${transformer.name}-${transformer.version}`),
       }),
     )
