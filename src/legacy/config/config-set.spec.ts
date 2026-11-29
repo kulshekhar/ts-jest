@@ -508,7 +508,7 @@ describe('config-set', () => {
               // @ts-expect-error testing purpose
               diagnostics: configSet._diagnostics,
               transformers: Object.values(configSet.resolvedTransformers)
-                .reduce((prevVal, currentVal) => [...prevVal, currentVal])
+                .flat()
                 .map((transformer: AstTransformerDesc) => `${transformer.name}-${transformer.version}`),
             }),
           ),
@@ -517,6 +517,23 @@ describe('config-set', () => {
         expect(configSet.tsCacheDir!.indexOf(partialTsJestCacheDir)).toEqual(0)
       },
     )
+
+    it.each(['after', 'afterDeclarations'])('should include %s transformers in the cache key', (transformerType) => {
+      const jestConfig = {
+        rootDir: 'src',
+        cwd: 'src',
+        cache: true,
+        cacheDirectory: cacheDir,
+      }
+      const configSetWithoutTransformers = createConfigSet({ jestConfig, resolve: null })
+      const configSetWithTransformers = createConfigSet({
+        jestConfig,
+        tsJestConfig: { astTransformers: { [transformerType]: ['dummy-transformer'] } },
+        resolve: null,
+      })
+
+      expect(configSetWithTransformers.cacheSuffix).not.toEqual(configSetWithoutTransformers.cacheSuffix)
+    })
 
     it('should return undefined when running test without cache', () => {
       expect(createConfigSet({ resolve: null }).tsCacheDir).toBeUndefined()
