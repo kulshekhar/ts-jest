@@ -265,9 +265,12 @@ describe('config-set', () => {
         resolve: null,
       })
 
-      expect(
-        logger.target.filteredLines(LogLevels.warn).map((logLine) => logLine.substring(0, logLine.indexOf('>') + 1)),
-      ).toMatchSnapshot()
+      const transformerPath = join(__dirname, '..', '..', '__mocks__', 'hummy-transformer.js')
+
+      expect(logger.target.filteredLines(LogLevels.warn)).toEqual([
+        expect.stringContaining(interpolate(Errors.MissingTransformerVersion, { file: transformerPath })),
+        expect.stringContaining(interpolate(Errors.MissingTransformerName, { file: transformerPath })),
+      ])
     })
 
     test.each([

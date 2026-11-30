@@ -164,13 +164,6 @@ exports[`config-set customTransformers should return an object containing all re
 }
 `;
 
-exports[`config-set customTransformers should show warning log when missing version and name 1`] = `
-[
-  "[level:40] The AST transformer {{file}} must have an \`export const version = <your_transformer_version>",
-  "[level:40] The AST transformer {{file}} must have an \`export const name = <your_transformer_name>",
-]
-`;
-
 exports[`config-set isTestFile should return a boolean value whether the file matches test pattern 1`] = `true`;
 
 exports[`config-set isTestFile should return a boolean value whether the file matches test pattern 2`] = `true`;
