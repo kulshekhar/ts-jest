@@ -365,10 +365,10 @@ export class ConfigSet {
           transformerFunc = require(transformerPath)
         }
         if (!transformerFunc.version) {
-          this.logger.warn(Errors.MissingTransformerVersion, { file: transformerPath })
+          this.logger.warn(interpolate(Errors.MissingTransformerVersion, { file: transformerPath }))
         }
         if (!transformerFunc.name) {
-          this.logger.warn(Errors.MissingTransformerName, { file: transformerPath })
+          this.logger.warn(interpolate(Errors.MissingTransformerName, { file: transformerPath }))
         }
 
         return transformerFunc
