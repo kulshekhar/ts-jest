@@ -646,11 +646,25 @@ describe('config-set', () => {
       {
         jestConfig: {
           testMatch: ['**/?(*.)+(spec|test).[tj]s?(x)'],
-          testRegex: ['**/?(*.)+(foo|bar).[tj]s?(x)'],
+          testRegex: ['\\.(foo|bar)\\.[jt]sx?$'],
         } as any, // eslint-disable-line @typescript-eslint/no-explicit-any
       },
     ])('should return a boolean value whether the file matches test pattern', (config) => {
       expect(createConfigSet(config).isTestFile('foo.spec.ts')).toMatchSnapshot()
+    })
+
+    it.each([
+      { fileName: '/project/src/foo.spec.ts', expected: true },
+      { fileName: '/project/src/__tests__/foo.ts', expected: true },
+      { fileName: '/project/src/foo.ts', expected: false },
+    ])('should treat string testRegex patterns as regular expressions for $fileName', ({ fileName, expected }) => {
+      // Jest normalizes `testRegex` to an array of strings and sets `testMatch` to `[]` when `testRegex` is used
+      const configSet = new ConfigSet({
+        testMatch: [],
+        testRegex: ['(/__tests__/.*|(\\.|/)(test|spec))\\.[jt]sx?$'],
+      } as any) // eslint-disable-line @typescript-eslint/no-explicit-any
+
+      expect(configSet.isTestFile(fileName)).toBe(expected)
     })
   }) // isTestFile
 
