@@ -199,7 +199,11 @@ export class ConfigSet {
     this.logger.debug({ compilerModule: this.compilerModule }, 'normalized compiler module config via ts-jest option')
 
     this._setupConfigSet(options)
-    this._matchablePatterns = [...this._jestCfg.testMatch, ...this._jestCfg.testRegex].filter(
+    this._matchablePatterns = [
+      ...this._jestCfg.testMatch,
+      // Jest normalizes `testRegex` to strings, they are regular expressions and not globs like `testMatch`
+      ...this._jestCfg.testRegex.map((pattern) => (typeof pattern === 'string' ? new RegExp(pattern) : pattern)),
+    ].filter(
       (pattern) =>
         /**
          * jest config testRegex doesn't always deliver the correct RegExp object
