@@ -38,10 +38,11 @@ export function factory({ configSet }: TsCompilerInstance) {
       HOIST_METHODS.includes(node.expression.name.text as HoistedMethod)
     ) {
       if (importNamesOfJestObj.length) {
-        // @jest/globals is in used
+        // @jest/globals is in used, the global `jest` is still recognized as well
         return (
           (ts.isIdentifier(node.expression.expression) &&
-            importNamesOfJestObj.includes(node.expression.expression.text)) ||
+            (node.expression.expression.text === JEST_GLOBAL_NAME ||
+              importNamesOfJestObj.includes(node.expression.expression.text))) ||
           (ts.isPropertyAccessExpression(node.expression.expression) &&
             ts.isIdentifier(node.expression.expression.expression) &&
             importNamesOfJestObj.includes(node.expression.expression.expression.text)) ||

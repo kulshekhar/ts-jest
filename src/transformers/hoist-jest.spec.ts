@@ -210,6 +210,21 @@ describe('hoist-jest', () => {
     expect(output).toMatch(/JestGlobals\.jest\.mock\("\.\/b"\);\s+const b = require\("\.\/b"\);/)
   })
 
+  test('should keep hoisting global jest calls inside blocks when jest is also imported from @jest/globals', () => {
+    const code = `
+      import { jest as aliasedJest } from '@jest/globals'
+      describe('global jest', () => {
+        const a = require('./a')
+        jest.mock('./a')
+      })
+    `
+    const sourceFile = ts.createSourceFile(__filename, code, ts.ScriptTarget.ES2015)
+    const result = ts.transform(sourceFile, [hoistJest(makeCompiler())])
+    const output = printer.printFile(result.transformed[0])
+
+    expect(output).toMatch(/jest\.mock\("\.\/a"\);\s+const a = require\("\.\/a"\);/)
+  })
+
   test('should preserve source order across same-category statements', () => {
     // Pins the inconsistent-comparator regression: under the previous sort,
     // two `@jest/globals` imports both yielded `-1` from `compare(a, b)` and
