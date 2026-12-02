@@ -5,7 +5,7 @@
  */
 
 import { existsSync, readFileSync, writeFileSync } from 'fs'
-import { basename, join } from 'path'
+import { basename, dirname, join } from 'path'
 
 import handlebars from 'handlebars'
 import { stringify as stringifyJson5 } from 'json5'
@@ -31,6 +31,41 @@ const ensureOnlyUsingDoubleQuotes = (str: string): string => {
     .replace(/"'(.*?)'"/g, '"$1"')
     .replace(/'ts-jest'/g, '"ts-jest"')
     .replace(/'babel-jest'/g, '"babel-jest"')
+}
+
+/**
+ * Node.js decides the module type of a `.js` file from its nearest parent `package.json`, so look for it starting from
+ * the directory of the file. The lookup stops at a `node_modules` directory or at the filesystem root.
+ */
+const findNearestPackageJson = (fromDir: string): string | undefined => {
+  let dir = fromDir
+  for (;;) {
+    if (basename(dir) === 'node_modules') {
+      return undefined
+    }
+    const candidate = join(dir, 'package.json')
+    if (existsSync(candidate)) {
+      return candidate
+    }
+    const parent = dirname(dir)
+    if (parent === dir) {
+      return undefined
+    }
+    dir = parent
+  }
+}
+
+const isEsmPackageJson = (pkgPath: string | undefined, knownPkg: { path: string; content: { type?: string } }) => {
+  if (!pkgPath) {
+    return false
+  }
+  try {
+    const content = pkgPath === knownPkg.path ? knownPkg.content : JSON.parse(readFileSync(pkgPath, 'utf8'))
+
+    return content?.type === 'module'
+  } catch {
+    return false
+  }
 }
 
 /**
@@ -105,7 +140,7 @@ export const run: CliCommand = async (args: CliCommandArgs /* , logger: Logger *
     }
     const template = handlebars.compile(JEST_CONFIG_TEMPLATE)
     body = template({
-      isEsm: pkgJsonContent.type === 'module',
+      isEsm: isEsmPackageJson(findNearestPackageJson(dirname(filePath)), { path: pkgFile, content: pkgJsonContent }),
       testEnvironment: jsdom ? 'jsdom' : 'node',
       presetCreatorFn,
       transformOpts: transformOpts ? ensureOnlyUsingDoubleQuotes(JSON.stringify(transformOpts, null, 2)) : undefined,

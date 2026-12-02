@@ -164,6 +164,75 @@ describe('config', () => {
       },
     )
 
+    describe('module type of the generated config file', () => {
+      const FIRST_LINE_ESM = 'import { createDefaultPreset } from "ts-jest";'
+      const FIRST_LINE_CJS = 'const { createDefaultPreset } = require("ts-jest");'
+      const mockFs = (packageJsons: Record<string, Record<string, unknown>>) => {
+        const files = Object.fromEntries(Object.entries(packageJsons).map(([k, v]) => [normalize(k), v]))
+        fs.existsSync.mockImplementation((f) => normalize(String(f)) in files)
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        fs.readFileSync.mockImplementation((f): any => {
+          const content = files[normalize(String(f))]
+          if (content) return JSON.stringify(content)
+          throw new Error('ENOENT')
+        })
+      }
+      const firstLine = () => String(fs.writeFileSync.mock.calls[0][1]).split('\n')[0]
+
+      it('should use import when the nearest package.json of a target in a subdirectory has type "module"', async () => {
+        mockFs({
+          '/foo/bar/package.json': { name: 'root' },
+          '/foo/bar/config/package.json': { name: 'nested', type: 'module' },
+        })
+
+        await runCli('config:init', 'config/jest.config.js')
+
+        expect(fs.writeFileSync.mock.calls[0][0]).toBe(normalize('/foo/bar/config/jest.config.js'))
+        expect(firstLine()).toBe(FIRST_LINE_ESM)
+      })
+
+      it('should use import when a parent directory package.json has type "module"', async () => {
+        mockFs({
+          '/foo/bar/package.json': { name: 'root', type: 'module' },
+        })
+
+        await runCli('config:init', 'config/deep/jest.config.js')
+
+        expect(firstLine()).toBe(FIRST_LINE_ESM)
+      })
+
+      it('should use require when the nearest package.json has no type, even if a farther one has type "module"', async () => {
+        mockFs({
+          '/foo/bar/package.json': { name: 'root', type: 'module' },
+          '/foo/bar/config/package.json': { name: 'nested' },
+        })
+
+        await runCli('config:init', 'config/jest.config.js')
+
+        expect(firstLine()).toBe(FIRST_LINE_CJS)
+      })
+
+      it('should use require when no package.json is found', async () => {
+        mockFs({})
+
+        await runCli('config:init', 'config/jest.config.js')
+
+        expect(firstLine()).toBe(FIRST_LINE_CJS)
+      })
+
+      it('should stop looking at a node_modules directory', async () => {
+        mockedProcess.cwd.mockImplementation(() => normalize('/foo/bar/node_modules/pkg'))
+        mockFs({
+          '/foo/bar/package.json': { name: 'root', type: 'module' },
+        })
+
+        await runCli('config:init')
+
+        expect(fs.writeFileSync.mock.calls[0][0]).toBe(normalize('/foo/bar/node_modules/pkg/jest.config.js'))
+        expect(firstLine()).toBe(FIRST_LINE_CJS)
+      })
+    })
+
     it.each(cliOptionCases)(
       'should update package.json for config type $configType when user defines jest config via package.json',
       async ({ cliOptions }) => {
