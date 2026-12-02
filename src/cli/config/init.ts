@@ -14,12 +14,12 @@ import type { CliCommand, CliCommandArgs } from '..'
 import { createDefaultPreset, createJsWithTsPreset, createJsWithBabelPreset } from '../../presets/create-jest-preset'
 import type { DefaultPreset, JsWithBabelPreset, JsWithTsPreset, TsJestTransformerOptions } from '../../types'
 
-const JEST_CONFIG_TEMPLATE = `const { {{ presetCreatorFn }} } = require("ts-jest");
+const JEST_CONFIG_TEMPLATE = `{{#if isEsm}}import { {{ presetCreatorFn }} } from "ts-jest";{{else}}const { {{ presetCreatorFn }} } = require("ts-jest");{{/if}}
 
 const tsJestTransformCfg = {{ presetCreatorFn }}({{{ transformOpts }}}).transform;
 
 /** @type {import("jest").Config} **/
-{{{ exportKind }}} {
+{{#if isEsm}}export default{{else}}module.exports ={{/if}} {
   testEnvironment: "{{ testEnvironment }}",
   transform: {
     ...tsJestTransformCfg,
@@ -105,7 +105,7 @@ export const run: CliCommand = async (args: CliCommandArgs /* , logger: Logger *
     }
     const template = handlebars.compile(JEST_CONFIG_TEMPLATE)
     body = template({
-      exportKind: pkgJsonContent.type === 'module' ? 'export default' : 'module.exports =',
+      isEsm: pkgJsonContent.type === 'module',
       testEnvironment: jsdom ? 'jsdom' : 'node',
       presetCreatorFn,
       transformOpts: transformOpts ? ensureOnlyUsingDoubleQuotes(JSON.stringify(transformOpts, null, 2)) : undefined,

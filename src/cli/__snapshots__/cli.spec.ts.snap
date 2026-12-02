@@ -15,7 +15,7 @@ module.exports = {
 `;
 
 exports[`config init should create a jest config file with cli options for config type default and type "module" package.json 1`] = `
-"const { createDefaultPreset } = require("ts-jest");
+"import { createDefaultPreset } from "ts-jest";
 
 const tsJestTransformCfg = createDefaultPreset().transform;
 
@@ -45,7 +45,7 @@ module.exports = {
 `;
 
 exports[`config init should create a jest config file with cli options for config type js-with-babel-full-options and type "module" package.json 1`] = `
-"const { createJsWithBabelPreset } = require("ts-jest");
+"import { createJsWithBabelPreset } from "ts-jest";
 
 const tsJestTransformCfg = createJsWithBabelPreset({
   "tsconfig": "tsconfig.test.json"
@@ -77,7 +77,7 @@ module.exports = {
 `;
 
 exports[`config init should create a jest config file with cli options for config type js-with-ts-full-options and type "module" package.json 1`] = `
-"const { createJsWithTsPreset } = require("ts-jest");
+"import { createJsWithTsPreset } from "ts-jest";
 
 const tsJestTransformCfg = createJsWithTsPreset({
   "tsconfig": "tsconfig.test.json"
