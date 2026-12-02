@@ -168,7 +168,7 @@ const printer = ts.createPrinter()
 describe('hoist-jest', () => {
   test('should have correct transformer name and version', () => {
     expect(name).toBe('hoist-jest')
-    expect(version).toBe(4)
+    expect(version).toBe(5)
   })
 
   test('should hoist correctly when not using @jest/globals', () => {
@@ -187,6 +187,27 @@ describe('hoist-jest', () => {
     const transformedSourceFile = result.transformed[0]
 
     expect(printer.printFile(transformedSourceFile)).toMatchSnapshot()
+  })
+
+  test('should hoist calls on the @jest/globals jest object inside blocks', () => {
+    const code = `
+      import { jest as aliasedJest } from '@jest/globals'
+      import * as JestGlobals from '@jest/globals'
+      describe('aliased', () => {
+        const a = require('./a')
+        aliasedJest.mock('./a')
+      })
+      describe('namespace', () => {
+        const b = require('./b')
+        JestGlobals.jest.mock('./b')
+      })
+    `
+    const sourceFile = ts.createSourceFile(__filename, code, ts.ScriptTarget.ES2015)
+    const result = ts.transform(sourceFile, [hoistJest(makeCompiler())])
+    const output = printer.printFile(result.transformed[0])
+
+    expect(output).toMatch(/aliasedJest\.mock\("\.\/a"\);\s+const a = require\("\.\/a"\);/)
+    expect(output).toMatch(/JestGlobals\.jest\.mock\("\.\/b"\);\s+const b = require\("\.\/b"\);/)
   })
 
   test('should preserve source order across same-category statements', () => {

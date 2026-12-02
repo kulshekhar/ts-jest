@@ -8,7 +8,7 @@ import type { TsCompilerInstance } from '../types'
  * Remember to increase the version whenever transformer's content is changed. This is to inform Jest to not reuse
  * the previous cache which contains old transformer's content
  */
-export const version = 4
+export const version = 5
 // Used for constructing cache key
 export const name = 'hoist-jest'
 
@@ -100,7 +100,33 @@ export function factory({ configSet }: TsCompilerInstance) {
     return statements.sort((a, b) => priority(a) - priority(b))
   }
 
-  const createVisitor = (ctx: _ts.TransformationContext, _: _ts.SourceFile) => {
+  const createVisitor = (ctx: _ts.TransformationContext, sf: _ts.SourceFile) => {
+    // The visitor handles child nodes first, so the import names have to be known before visiting, otherwise
+    // `jest.mock()` calls inside blocks are checked before the `@jest/globals` imports have been seen.
+    sf.statements.forEach((stmt) => {
+      /**
+       * Gather all possible import names, from different types of import syntax including:
+       * - named import, e.g. `import { jest } from '@jest/globals'`
+       * - aliased named import, e.g. `import {jest as aliasedJest} from '@jest/globals'`
+       * - namespace import, e.g `import * as JestGlobals from '@jest/globals'`
+       */
+      if (
+        isJestGlobalImport(stmt) &&
+        stmt.importClause?.namedBindings &&
+        (ts.isNamespaceImport(stmt.importClause.namedBindings) || ts.isNamedImports(stmt.importClause.namedBindings))
+      ) {
+        const { namedBindings } = stmt.importClause
+        const jestImportName = ts.isNamespaceImport(namedBindings)
+          ? namedBindings.name.text
+          : namedBindings.elements.find(
+              (element) => element.name.text === JEST_GLOBAL_NAME || element.propertyName?.text === JEST_GLOBAL_NAME,
+            )?.name.text
+        if (jestImportName) {
+          importNamesOfJestObj.push(jestImportName)
+        }
+      }
+    })
+
     const visitor: _ts.Visitor = (node) => {
       const resultNode = ts.visitEachChild(node, visitor, ctx)
       // Since we use `visitEachChild`, we go upwards tree so all children node elements are checked first
@@ -112,31 +138,6 @@ export function factory({ configSet }: TsCompilerInstance) {
         return ts.factory.updateBlock(resultNode, newNodeArrayStatements)
       } else {
         if (ts.isSourceFile(resultNode)) {
-          resultNode.statements.forEach((stmt) => {
-            /**
-             * Gather all possible import names, from different types of import syntax including:
-             * - named import, e.g. `import { jest } from '@jest/globals'`
-             * - aliased named import, e.g. `import {jest as aliasedJest} from '@jest/globals'`
-             * - namespace import, e.g `import * as JestGlobals from '@jest/globals'`
-             */
-            if (
-              isJestGlobalImport(stmt) &&
-              stmt.importClause?.namedBindings &&
-              (ts.isNamespaceImport(stmt.importClause.namedBindings) ||
-                ts.isNamedImports(stmt.importClause.namedBindings))
-            ) {
-              const { namedBindings } = stmt.importClause
-              const jestImportName = ts.isNamespaceImport(namedBindings)
-                ? namedBindings.name.text
-                : namedBindings.elements.find(
-                    (element) =>
-                      element.name.text === JEST_GLOBAL_NAME || element.propertyName?.text === JEST_GLOBAL_NAME,
-                  )?.name.text
-              if (jestImportName) {
-                importNamesOfJestObj.push(jestImportName)
-              }
-            }
-          })
           const newNodeArrayStatements = ts.factory.createNodeArray(
             sortStatements(resultNode.statements as unknown as _ts.Statement[]),
           )
