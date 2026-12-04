@@ -5,7 +5,7 @@
  */
 
 import { existsSync, readFileSync, writeFileSync } from 'fs'
-import { basename, join } from 'path'
+import { basename, dirname, join } from 'path'
 
 import handlebars from 'handlebars'
 import { stringify as stringifyJson5 } from 'json5'
@@ -14,12 +14,12 @@ import type { CliCommand, CliCommandArgs } from '..'
 import { createDefaultPreset, createJsWithTsPreset, createJsWithBabelPreset } from '../../presets/create-jest-preset'
 import type { DefaultPreset, JsWithBabelPreset, JsWithTsPreset, TsJestTransformerOptions } from '../../types'
 
-const JEST_CONFIG_TEMPLATE = `const { {{ presetCreatorFn }} } = require("ts-jest");
+const JEST_CONFIG_TEMPLATE = `{{#if isEsm}}import { {{ presetCreatorFn }} } from "ts-jest";{{else}}const { {{ presetCreatorFn }} } = require("ts-jest");{{/if}}
 
 const tsJestTransformCfg = {{ presetCreatorFn }}({{{ transformOpts }}}).transform;
 
 /** @type {import("jest").Config} **/
-{{{ exportKind }}} {
+{{#if isEsm}}export default{{else}}module.exports ={{/if}} {
   testEnvironment: "{{ testEnvironment }}",
   transform: {
     ...tsJestTransformCfg,
@@ -31,6 +31,41 @@ const ensureOnlyUsingDoubleQuotes = (str: string): string => {
     .replace(/"'(.*?)'"/g, '"$1"')
     .replace(/'ts-jest'/g, '"ts-jest"')
     .replace(/'babel-jest'/g, '"babel-jest"')
+}
+
+/**
+ * Node.js decides the module type of a `.js` file from its nearest parent `package.json`, so look for it starting from
+ * the directory of the file. The lookup stops at a `node_modules` directory or at the filesystem root.
+ */
+const findNearestPackageJson = (fromDir: string): string | undefined => {
+  let dir = fromDir
+  for (;;) {
+    if (basename(dir) === 'node_modules') {
+      return undefined
+    }
+    const candidate = join(dir, 'package.json')
+    if (existsSync(candidate)) {
+      return candidate
+    }
+    const parent = dirname(dir)
+    if (parent === dir) {
+      return undefined
+    }
+    dir = parent
+  }
+}
+
+const isEsmPackageJson = (pkgPath: string | undefined, knownPkg: { path: string; content: { type?: string } }) => {
+  if (!pkgPath) {
+    return false
+  }
+  try {
+    const content = pkgPath === knownPkg.path ? knownPkg.content : JSON.parse(readFileSync(pkgPath, 'utf8'))
+
+    return content?.type === 'module'
+  } catch {
+    return false
+  }
 }
 
 /**
@@ -105,7 +140,7 @@ export const run: CliCommand = async (args: CliCommandArgs /* , logger: Logger *
     }
     const template = handlebars.compile(JEST_CONFIG_TEMPLATE)
     body = template({
-      exportKind: pkgJsonContent.type === 'module' ? 'export default' : 'module.exports =',
+      isEsm: isEsmPackageJson(findNearestPackageJson(dirname(filePath)), { path: pkgFile, content: pkgJsonContent }),
       testEnvironment: jsdom ? 'jsdom' : 'node',
       presetCreatorFn,
       transformOpts: transformOpts ? ensureOnlyUsingDoubleQuotes(JSON.stringify(transformOpts, null, 2)) : undefined,
