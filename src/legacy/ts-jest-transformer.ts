@@ -207,7 +207,8 @@ export class TsJestTransformer implements SyncTransformer<TsJestTransformerOptio
       code: processWithTsResult.code,
     }
     if (processWithTsResult.diagnostics?.length) {
-      throw configs.createTsError(processWithTsResult.diagnostics)
+      // will raise or just warn diagnostics depending on config (`warnOnly`, `ignoreCodes`, `exclude`)
+      configs.raiseDiagnostics(processWithTsResult.diagnostics, sourcePath, this._logger)
     }
     if (babelJest) {
       this._logger.debug({ fileName: sourcePath }, 'calling babel-jest processor')
