@@ -3,10 +3,11 @@ import path from 'path'
 
 import { LogLevels } from 'bs-logger'
 import { removeSync } from 'fs-extra'
+import ts from 'typescript'
 
 import { dedent, omitLeadingWhitespace } from '../__helpers__/dedent-string'
 import { logTargetMock } from '../__helpers__/mocks'
-import type { TsJestTransformOptions } from '../types'
+import type { TsJestTransformOptions, TsJestTransformerOptions } from '../types'
 import { importer } from '../utils/importer'
 
 import { TsJestCompiler } from './compiler'
@@ -655,6 +656,50 @@ describe('TsJestTransformer', () => {
       expect(babelJest.processAsync).toHaveBeenCalledWith(undefined, sourcePath, {
         ...transformOptions,
         instrument: false,
+      })
+    })
+
+    describe('diagnostics', () => {
+      const sourceText = 'const foo: number = "a"'
+      const sourcePath = 'foo.ts'
+      const diagnostic = {
+        category: ts.DiagnosticCategory.Error,
+        code: 2322,
+        messageText: "Type 'string' is not assignable to type 'number'.",
+        file: undefined,
+        start: undefined,
+        length: undefined,
+      }
+      const processWithDiagnostics = (tsJestOptions: TsJestTransformerOptions) => {
+        const tr = new TsJestTransformer(tsJestOptions)
+        // @ts-expect-error `processWithTs` is private
+        jest.spyOn(tr, 'processWithTs').mockReturnValue({ code: 'var foo = "a"', diagnostics: [diagnostic] })
+
+        return tr.processAsync(sourceText, sourcePath, baseTransformOptions)
+      }
+
+      test('should throw diagnostics by default', async () => {
+        await expect(processWithDiagnostics({})).rejects.toThrow('TS2322')
+      })
+
+      test('should not throw diagnostics with `warnOnly` and log a warning instead', async () => {
+        await expect(processWithDiagnostics({ diagnostics: { warnOnly: true } })).resolves.toEqual({
+          code: 'var foo = "a"',
+        })
+        expect(logTarget.lines.warn.join()).toContain('TS2322')
+      })
+
+      test('should not throw diagnostics listed in `ignoreCodes`', async () => {
+        await expect(processWithDiagnostics({ diagnostics: { ignoreCodes: [2322] } })).resolves.toEqual({
+          code: 'var foo = "a"',
+        })
+        expect(logTarget.lines.warn.join()).not.toContain('TS2322')
+      })
+
+      test('should not throw diagnostics of files matching `exclude`', async () => {
+        await expect(processWithDiagnostics({ diagnostics: { exclude: ['**/foo.ts'] } })).resolves.toEqual({
+          code: 'var foo = "a"',
+        })
       })
     })
   })
