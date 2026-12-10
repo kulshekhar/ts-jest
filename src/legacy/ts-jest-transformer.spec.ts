@@ -56,6 +56,7 @@ describe('TsJestTransformer', () => {
           "compiler",
           "depGraphs",
           "watchMode",
+          "unknownOptionsWarned",
         ]
       `)
     })
@@ -237,6 +238,32 @@ describe('TsJestTransformer', () => {
 
       expect(customTransformer.customFlag).toBe(true)
       expect(logTarget.filteredLines(LogLevels.warn)).toEqual([])
+    })
+
+    test('should warn on unknown options when a subclass created the cached config set first', () => {
+      // @ts-expect-error testing purpose
+      TsJestTransformer._cachedConfigSets = []
+      class CustomTransformer extends TsJestTransformer {}
+      const transformerOptions = {
+        tsconfig: false,
+        astTransformer: ['dummy-transformer'],
+      }
+
+      // @ts-expect-error testing purpose
+      new CustomTransformer(transformerOptions)._configsFor(baseTransformOptions)
+
+      expect(logTarget.filteredLines(LogLevels.warn)).toEqual([])
+
+      // @ts-expect-error testing purpose
+      new TsJestTransformer(transformerOptions)._configsFor(baseTransformOptions)
+      // @ts-expect-error testing purpose
+      new TsJestTransformer(transformerOptions)._configsFor(baseTransformOptions)
+
+      // @ts-expect-error testing purpose
+      expect(TsJestTransformer._cachedConfigSets).toHaveLength(1)
+      expect(logTarget.filteredLines(LogLevels.warn)).toEqual([
+        expect.stringContaining('Unknown "ts-jest" config option "astTransformer".'),
+      ])
     })
   })
 

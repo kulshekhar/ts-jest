@@ -30,6 +30,7 @@ interface CachedConfigSet {
   compiler: CompilerInstance
   depGraphs: Map<string, DepGraphInfo>
   watchMode: boolean
+  unknownOptionsWarned: boolean
 }
 
 interface TsJestHooksMap {
@@ -100,6 +101,7 @@ export class TsJestTransformer implements SyncTransformer<TsJestTransformerOptio
       this._depGraphs = ccs.depGraphs
       this._watchMode = ccs.watchMode
       configSet = ccs.configSet
+      this._warnUnknownOptionsOnce(ccs)
     } else {
       // try to look-it up by stringified version
       const serializedJestCfg = stringify(config)
@@ -117,6 +119,7 @@ export class TsJestTransformer implements SyncTransformer<TsJestTransformerOptio
         this._depGraphs = serializedCcs.depGraphs
         this._watchMode = serializedCcs.watchMode
         configSet = serializedCcs.configSet
+        this._warnUnknownOptionsOnce(serializedCcs)
       } else {
         // create the new record in the index
         this._logger.info('no matching config-set found, creating a new one')
@@ -158,11 +161,23 @@ export class TsJestTransformer implements SyncTransformer<TsJestTransformerOptio
           compiler: this._compiler,
           depGraphs: this._depGraphs,
           watchMode: this._watchMode,
+          unknownOptionsWarned: this._isBuiltInTransformer,
         })
       }
     }
 
     return configSet
+  }
+
+  /**
+   * A cached config set may have been created by a `TsJestTransformer` subclass, which skips unknown option
+   * validation. Validate it the first time the built-in transformer uses it.
+   */
+  private _warnUnknownOptionsOnce(cachedConfigSet: CachedConfigSet): void {
+    if (this._isBuiltInTransformer && !cachedConfigSet.unknownOptionsWarned) {
+      cachedConfigSet.unknownOptionsWarned = true
+      cachedConfigSet.configSet.warnUnknownOptions()
+    }
   }
 
   protected _createConfigSet(config: TsJestTransformOptions['config'] | undefined): ConfigSet {
