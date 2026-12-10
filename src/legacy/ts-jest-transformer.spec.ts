@@ -186,6 +186,58 @@ describe('TsJestTransformer', () => {
         expect(secondConfigSet).toBe(firstConfigSet)
       })
     })
+
+    test('should warn on unknown transformer tuple options', () => {
+      // @ts-expect-error testing purpose
+      TsJestTransformer._cachedConfigSets = []
+      const transformer = new TsJestTransformer({
+        tsconfig: false,
+        astTransformer: ['dummy-transformer'],
+      })
+      // @ts-expect-error testing purpose
+      transformer._configsFor(baseTransformOptions)
+
+      expect(logTarget.filteredLines(LogLevels.warn)).toEqual([
+        expect.stringContaining('Unknown "ts-jest" config option "astTransformer".'),
+      ])
+    })
+
+    test('should not emit unknown option warning for deprecated backported options', () => {
+      // @ts-expect-error testing purpose
+      TsJestTransformer._cachedConfigSets = []
+      const transformer = new TsJestTransformer({
+        tsConfig: false,
+      })
+      // @ts-expect-error testing purpose
+      transformer._configsFor(baseTransformOptions)
+
+      const warnings = logTarget.filteredLines(LogLevels.warn)
+      expect(warnings.some((line) => line.includes('tsConfig') && line.includes('deprecated'))).toBe(true)
+      expect(warnings.some((line) => line.includes('Unknown "ts-jest" config option'))).toBe(false)
+    })
+
+    test('should not warn on custom options forwarded by a TsJestTransformer subclass', () => {
+      // @ts-expect-error testing purpose
+      TsJestTransformer._cachedConfigSets = []
+      class CustomTransformer extends TsJestTransformer {
+        readonly customFlag: boolean
+
+        constructor(options?: Record<string, unknown>) {
+          super(options)
+          this.customFlag = Boolean(options?.customFlag)
+        }
+      }
+
+      const customTransformer = new CustomTransformer({
+        tsconfig: false,
+        customFlag: true,
+      })
+      // @ts-expect-error testing purpose
+      customTransformer._configsFor(baseTransformOptions)
+
+      expect(customTransformer.customFlag).toBe(true)
+      expect(logTarget.filteredLines(LogLevels.warn)).toEqual([])
+    })
   })
 
   describe('getCacheKey', () => {

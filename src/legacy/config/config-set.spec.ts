@@ -1292,4 +1292,84 @@ describe('config-set', () => {
       )
     })
   })
+
+  describe('unknown options', () => {
+    it('should warn when an unknown option is provided', () => {
+      const logger = testing.createLoggerMock()
+      const cs = createConfigSet({
+        logger,
+        tsJestConfig: {
+          tsconfig: false,
+          astTransformer: ['dummy-transformer'],
+        },
+      })
+
+      expect(logger.target.filteredLines(LogLevels.warn)).toEqual([])
+
+      cs.warnUnknownOptions()
+
+      expect(logger.target.filteredLines(LogLevels.warn)).toMatchInlineSnapshot(`
+        [
+          "[level:40] Unknown "ts-jest" config option "astTransformer". Valid options are: astTransformers, babelConfig, compiler, diagnostics, isolatedModules, stringifyContentPathRegex, tsconfig, useESM.
+        ",
+        ]
+      `)
+    })
+
+    it('should warn for each unknown option when multiple unknown options are provided', () => {
+      const logger = testing.createLoggerMock()
+      const cs = createConfigSet({
+        logger,
+        tsJestConfig: {
+          tsconfig: false,
+          astTransformer: ['dummy-transformer'],
+          unknownOption: true,
+        },
+      })
+
+      cs.warnUnknownOptions()
+
+      expect(logger.target.filteredLines(LogLevels.warn)).toMatchInlineSnapshot(`
+        [
+          "[level:40] Unknown "ts-jest" config option "astTransformer". Valid options are: astTransformers, babelConfig, compiler, diagnostics, isolatedModules, stringifyContentPathRegex, tsconfig, useESM.
+        ",
+          "[level:40] Unknown "ts-jest" config option "unknownOption". Valid options are: astTransformers, babelConfig, compiler, diagnostics, isolatedModules, stringifyContentPathRegex, tsconfig, useESM.
+        ",
+        ]
+      `)
+    })
+
+    it('should not warn when only known options are provided', () => {
+      const logger = testing.createLoggerMock()
+      const cs = createConfigSet({
+        logger,
+        tsJestConfig: {
+          astTransformers: {},
+          babelConfig: false,
+          compiler: 'typescript',
+          diagnostics: true,
+          isolatedModules: false,
+          stringifyContentPathRegex: '\\.html$',
+          tsconfig: false,
+          useESM: false,
+        },
+      })
+
+      cs.warnUnknownOptions()
+
+      expect(logger.target.filteredLines(LogLevels.warn)).toEqual([])
+    })
+
+    it('should not warn when no options are provided', () => {
+      const logger = testing.createLoggerMock()
+      const cs = createConfigSet({
+        logger,
+        tsJestConfig: {},
+      })
+
+      cs.warnUnknownOptions()
+
+      expect(logger.target.filteredLines(LogLevels.warn)).toEqual([])
+    })
+  })
 })

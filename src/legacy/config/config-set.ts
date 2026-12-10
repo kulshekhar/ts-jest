@@ -40,6 +40,8 @@ import { normalizeSlashes } from '../../utils/normalize-slashes'
 import { sha1 } from '../../utils/sha1'
 import { TSError } from '../../utils/ts-error'
 
+import { warnUnknownOptions } from './known-options'
+
 interface TsJestDiagnosticsCfg {
   pretty: boolean
   ignoreCodes: number[]
@@ -240,6 +242,16 @@ export class ConfigSet {
       ...config,
       testMatch: config.testMatch ?? DEFAULT_JEST_TEST_MATCH,
       testRegex: config.testRegex ?? [],
+    }
+  }
+
+  /**
+   * @internal
+   */
+  warnUnknownOptions(): void {
+    const tsJestCfg = this._jestCfg.globals && this._jestCfg.globals['ts-jest']
+    if (tsJestCfg) {
+      warnUnknownOptions(this.logger, tsJestCfg as TsJestTransformerOptions)
     }
   }
 

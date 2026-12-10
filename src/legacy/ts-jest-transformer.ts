@@ -54,12 +54,14 @@ export class TsJestTransformer implements SyncTransformer<TsJestTransformerOptio
    */
   private static readonly _cachedConfigSets: CachedConfigSet[] = []
   private readonly _logger: Logger
+  private readonly _isBuiltInTransformer: boolean
   protected _compiler!: CompilerInstance
   private _transformCfgStr!: string
   private _depGraphs: Map<string, DepGraphInfo> = new Map<string, DepGraphInfo>()
   private _watchMode = false
 
   constructor(private readonly transformerOptions?: TsJestTransformerOptions) {
+    this._isBuiltInTransformer = new.target === TsJestTransformer
     this._logger = rootLogger.child({ namespace: 'ts-jest-transformer' })
     /**
      * For some unknown reasons, `this` is undefined in `getCacheKey` and `process`
@@ -137,6 +139,9 @@ export class TsJestTransformer implements SyncTransformer<TsJestTransformerOptio
             }
           : config
         configSet = this._createConfigSet(migratedConfig)
+        if (this._isBuiltInTransformer) {
+          configSet.warnUnknownOptions()
+        }
         const jest = { ...migratedConfig }
         // we need to remove some stuff from jest config
         // this which does not depend on config
