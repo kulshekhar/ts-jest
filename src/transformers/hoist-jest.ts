@@ -92,6 +92,33 @@ const ALLOWED_IDENTIFIERS = new Set<string>(
   ].sort(),
 )
 
+const NEWLINE = /\r\n|[\n\r\u2028\u2029]/
+
+/**
+ * Renders a code frame like the uncolored `codeFrameColumns` of `@babel/code-frame`, which Babel adds to the errors
+ * thrown by plugins: 2 lines above and 3 below the marked line, with `length` carets (at least 1) at `column`.
+ * `line` and `column` are 1-based.
+ */
+const codeFrameColumns = (text: string, line: number, column: number, length: number): string => {
+  const lines = text.split(NEWLINE)
+  const start = Math.max(line - 3, 0)
+  const end = Math.min(lines.length, line + 3)
+  const numberMaxWidth = String(end).length
+
+  return lines
+    .slice(start, end)
+    .map((lineText, index) => {
+      const number = start + 1 + index
+      const gutter = ` ${String(number).padStart(numberMaxWidth)} |`
+      const code = lineText.length > 0 ? ` ${lineText}` : ''
+      if (number !== line) return ` ${gutter}${code}`
+      const markerSpacing = lineText.slice(0, column - 1).replace(/[^\t]/g, ' ')
+
+      return `>${gutter}${code}\n ${gutter.replace(/\d/g, ' ')} ${markerSpacing}${'^'.repeat(Math.max(length, 1))}`
+    })
+    .join('\n')
+}
+
 type BindingKind = 'var' | 'let' | 'const' | 'param' | 'function' | 'class' | 'import' | 'other'
 
 interface Binding {
@@ -163,21 +190,19 @@ export function factory({ configSet }: TsCompilerInstance) {
     }
     setParents(sf)
 
+    // Like Babel's `path.buildCodeFrameError`, as wrapped by `@babel/core` with the file name
     const buildCodeFrameError = (
       node: _ts.Node,
       message: string,
       ErrorType: typeof TypeError | typeof ReferenceError,
     ): Error => {
-      const start = node.getStart(sf)
-      const { line, character } = sf.getLineAndCharacterOfPosition(start)
-      const lineStarts = sf.getLineStarts()
-      const lineText = sf.text.slice(lineStarts[line], lineStarts[line + 1] ?? sf.text.length).replace(/\r?\n$/, '')
-      const gutter = String(line + 1)
+      const start = sf.getLineAndCharacterOfPosition(node.getStart(sf))
+      const end = sf.getLineAndCharacterOfPosition(node.getEnd())
+      // Babel underlines the whole node when it is on one line, else only marks its start
+      const length = start.line === end.line ? end.character - start.character : 0
 
       return new ErrorType(
-        `${sf.fileName}: ${message}\n` +
-          `> ${gutter} | ${lineText}\n` +
-          `  ${' '.repeat(gutter.length)} | ${' '.repeat(character)}^`,
+        `${sf.fileName}: ${message}\n${codeFrameColumns(sf.text, start.line + 1, start.character + 1, length)}`,
       )
     }
 

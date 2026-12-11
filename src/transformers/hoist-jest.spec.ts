@@ -523,16 +523,42 @@ describe('hoist-jest', () => {
     )
   })
 
-  test('should show where the invalid variable access is', () => {
-    expect(getError(`import value from 'value'\njest.mock('m', () => value)`).message).toContain(
-      `\n> 2 | jest.mock('m', () => value)\n    | ${' '.repeat(21)}^`,
-    )
+  // The expected code frames are the output of `babel-plugin-jest-hoist` for the same code
+  test.each([
+    [
+      `import value from 'value'\n\njest.mock('m', () => ({\n  a: 1,\n  b: value.b,\n  c: 3,\n  d: 4,\n}))\n`,
+      "\n  3 | jest.mock('m', () => ({\n  4 |   a: 1,\n> 5 |   b: value.b,\n    |      ^^^^^\n  6 |   c: 3,\n  7 |   d: 4,\n  8 | }))",
+    ],
+    [
+      `const a = 1\n\n\n\n\n\n\n\njest.mock('m', function () {\n\treturn [\n\t\tvalue,\n\t]\n})\n`,
+      "\n   9 | jest.mock('m', function () {\n  10 | \treturn [\n> 11 | \t\tvalue,\n     | \t\t^^^^^\n  12 | \t]\n  13 | })\n  14 |",
+    ],
+  ])('should show where the invalid variable access is like Babel', (code, codeFrame) => {
+    const { message } = getError(code)
+    const noteEnd = 'are permitted.\n'
+
+    expect(message.slice(message.indexOf(noteEnd) + noteEnd.length)).toBe(codeFrame)
   })
 
-  test('should throw when the second argument of jest.mock is not an inline function', () => {
-    const error = getError(`const factory = () => 1\njest.mock('m', factory)`)
+  test.each([
+    [
+      `const factory = () => ({})\njest.mock('m', factory)\n`,
+      "\n  1 | const factory = () => ({})\n> 2 | jest.mock('m', factory)\n    |                ^^^^^^^\n  3 |",
+    ],
+    [
+      `const a = 1\n\n\n\n\n\n\nconst factory = foo()\n\njest.mock('m', (\n  factory\n), {\n  virtual: true,\n})\n`,
+      "\n   9 |\n  10 | jest.mock('m', (\n> 11 |   factory\n     |   ^^^^^^^\n  12 | ), {\n  13 |   virtual: true,\n  14 | })",
+    ],
+    [
+      `jest.mock('m', makeFactory(\n  1,\n))\n`,
+      "\n> 1 | jest.mock('m', makeFactory(\n    |                ^\n  2 |   1,\n  3 | ))\n  4 |",
+    ],
+  ])('should throw like Babel when the second argument of jest.mock is not an inline function', (code, codeFrame) => {
+    const error = getError(code)
 
     expect(error).toBeInstanceOf(TypeError)
-    expect(error.message).toContain('file.tsx: The second argument of `jest.mock` must be an inline function.\n')
+    expect(error.message).toBe(
+      `file.tsx: The second argument of \`jest.mock\` must be an inline function.\n${codeFrame}`,
+    )
   })
 })
