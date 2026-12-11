@@ -30,7 +30,6 @@ interface CachedConfigSet {
   compiler: CompilerInstance
   depGraphs: Map<string, DepGraphInfo>
   watchMode: boolean
-  optionsValidated: boolean
 }
 
 interface TsJestHooksMap {
@@ -55,14 +54,12 @@ export class TsJestTransformer implements SyncTransformer<TsJestTransformerOptio
    */
   private static readonly _cachedConfigSets: CachedConfigSet[] = []
   private readonly _logger: Logger
-  private readonly _isBuiltInTransformer: boolean
   protected _compiler!: CompilerInstance
   private _transformCfgStr!: string
   private _depGraphs: Map<string, DepGraphInfo> = new Map<string, DepGraphInfo>()
   private _watchMode = false
 
   constructor(private readonly transformerOptions?: TsJestTransformerOptions) {
-    this._isBuiltInTransformer = new.target === TsJestTransformer
     this._logger = rootLogger.child({ namespace: 'ts-jest-transformer' })
     /**
      * For some unknown reasons, `this` is undefined in `getCacheKey` and `process`
@@ -101,7 +98,6 @@ export class TsJestTransformer implements SyncTransformer<TsJestTransformerOptio
       this._depGraphs = ccs.depGraphs
       this._watchMode = ccs.watchMode
       configSet = ccs.configSet
-      this._validateOptionsOnce(ccs)
     } else {
       // try to look-it up by stringified version
       const serializedJestCfg = stringify(config)
@@ -119,7 +115,6 @@ export class TsJestTransformer implements SyncTransformer<TsJestTransformerOptio
         this._depGraphs = serializedCcs.depGraphs
         this._watchMode = serializedCcs.watchMode
         configSet = serializedCcs.configSet
-        this._validateOptionsOnce(serializedCcs)
       } else {
         // create the new record in the index
         this._logger.info('no matching config-set found, creating a new one')
@@ -142,9 +137,6 @@ export class TsJestTransformer implements SyncTransformer<TsJestTransformerOptio
             }
           : config
         configSet = this._createConfigSet(migratedConfig)
-        if (this._isBuiltInTransformer) {
-          configSet.validateOptions()
-        }
         const jest = { ...migratedConfig }
         // we need to remove some stuff from jest config
         // this which does not depend on config
@@ -161,23 +153,11 @@ export class TsJestTransformer implements SyncTransformer<TsJestTransformerOptio
           compiler: this._compiler,
           depGraphs: this._depGraphs,
           watchMode: this._watchMode,
-          optionsValidated: this._isBuiltInTransformer,
         })
       }
     }
 
     return configSet
-  }
-
-  /**
-   * A cached config set may have been created by a `TsJestTransformer` subclass, which skips option validation.
-   * Validate it the first time the built-in transformer uses it.
-   */
-  private _validateOptionsOnce(cachedConfigSet: CachedConfigSet): void {
-    if (this._isBuiltInTransformer && !cachedConfigSet.optionsValidated) {
-      cachedConfigSet.optionsValidated = true
-      cachedConfigSet.configSet.validateOptions()
-    }
   }
 
   protected _createConfigSet(config: TsJestTransformOptions['config'] | undefined): ConfigSet {

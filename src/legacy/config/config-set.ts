@@ -40,8 +40,6 @@ import { normalizeSlashes } from '../../utils/normalize-slashes'
 import { sha1 } from '../../utils/sha1'
 import { TSError } from '../../utils/ts-error'
 
-import { validateTsJestOptions } from './validate-options'
-
 interface TsJestDiagnosticsCfg {
   pretty: boolean
   ignoreCodes: number[]
@@ -242,16 +240,6 @@ export class ConfigSet {
       ...config,
       testMatch: config.testMatch ?? DEFAULT_JEST_TEST_MATCH,
       testRegex: config.testRegex ?? [],
-    }
-  }
-
-  /**
-   * @internal
-   */
-  validateOptions(): void {
-    const tsJestCfg = this._jestCfg.globals && this._jestCfg.globals['ts-jest']
-    if (tsJestCfg) {
-      validateTsJestOptions(tsJestCfg)
     }
   }
 
