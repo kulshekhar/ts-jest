@@ -97,7 +97,6 @@ JestGlobals.jest.mock("../__test_modules__/f", () => {
         },
     };
 });
-aliasedJest.jest.mock(\`../__test_modules__/jestBackticks\`);
 jest.mock("virtual-module", () => "kiwi", { virtual: true });
 // This has types that should be ignored by the out-of-scope variables check.
 jest.mock("has-flow-types", () => (props: {
@@ -124,6 +123,7 @@ let e;
     const _getJestObj = 42;
     e = require("../__test_modules__/e").default;
 })();
+aliasedJest.jest.mock(\`../__test_modules__/jestBackticks\`);
 // These will not be hoisted
 jest.unmock("../__test_modules__/a").dontMock("../__test_modules__/b");
 aliasedJest.dontMock("../__test_modules__/Mocked");
@@ -146,5 +146,102 @@ console.log(d);
 console.log(e);
 console.log(virtualModule);
 console.log(jestBackticks);
+"
+`;
+
+exports[`hoist-jest should transform like babel-plugin-jest-hoist: TS typeof usage in jest.mock 1`] = `
+"jest.mock("some-module", () => {
+    const actual = jest.requireActual("some-module");
+    return jest.fn<typeof actual.method>();
+});
+"
+`;
+
+exports[`hoist-jest should transform like babel-plugin-jest-hoist: automatic react runtime 1`] = `
+"jest.mock("./App", () => () => <div>Hello world</div>);
+"
+`;
+
+exports[`hoist-jest should transform like babel-plugin-jest-hoist: global jest.mock within jest.mock 1`] = `
+"jest.mock("some-module", () => {
+    jest.mock("some-module");
+});
+"
+`;
+
+exports[`hoist-jest should transform like babel-plugin-jest-hoist: global jest.requireActual in jest.mock 1`] = `
+"jest.mock("some-module", () => {
+    jest.requireActual("some-module");
+});
+jest.requireActual("some-module");
+"
+`;
+
+exports[`hoist-jest should transform like babel-plugin-jest-hoist: imported jest.mock within jest.mock 1`] = `
+"import { jest } from "@jest/globals";
+jest.mock("some-module", () => {
+    jest.mock("some-module");
+});
+"
+`;
+
+exports[`hoist-jest should transform like babel-plugin-jest-hoist: imported jest.requireActual in jest.mock 1`] = `
+"import { jest } from "@jest/globals";
+jest.mock("some-module", () => {
+    jest.requireActual("some-module");
+});
+jest.requireActual("some-module");
+"
+`;
+
+exports[`hoist-jest should transform like babel-plugin-jest-hoist: jest.spyOn call in class constructor 1`] = `
+"jest.mock("some-module", () => {
+    const Actual = jest.requireActual("some-module");
+    return class Mocked extends Actual {
+        constructor() {
+            super();
+            jest.spyOn(this, "add");
+        }
+    };
+});
+"
+`;
+
+exports[`hoist-jest should transform like babel-plugin-jest-hoist: jest.spyOn call on the imported module 1`] = `
+"jest.mock("some-module", () => {
+    const module = jest.requireActual("some-module");
+    jest.spyOn(module, "add");
+    return module;
+});
+"
+`;
+
+exports[`hoist-jest should transform like babel-plugin-jest-hoist: required \`jest\` within \`jest\` 1`] = `
+"const { jest } = require("@jest/globals");
+jest.mock("some-module", () => {
+    jest.requireActual("some-module");
+});
+"
+`;
+
+exports[`hoist-jest should transform like babel-plugin-jest-hoist: top level mocking 1`] = `
+"jest.enableAutomock();
+jest.disableAutomock();
+require("x");
+"
+`;
+
+exports[`hoist-jest should transform like babel-plugin-jest-hoist: within a block 1`] = `
+"beforeEach(() => {
+    jest.mock("someNode");
+    require("x");
+});
+"
+`;
+
+exports[`hoist-jest should transform like babel-plugin-jest-hoist: within a block with no siblings 1`] = `
+"beforeEach(() => {
+    jest.mock("someNode");
+});
 "
 `;
