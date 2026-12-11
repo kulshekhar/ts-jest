@@ -488,7 +488,7 @@ describe('config', () => {
     ])('should migrate preset if valid preset value is used', async (jestCfg) => {
       expect.assertions(1)
       fs.existsSync.mockImplementation(() => true)
-      jest.mock(pkgPaths.next, () => jestCfg, { virtual: true })
+      jest.doMock(pkgPaths.next, () => jestCfg, { virtual: true })
 
       const res = await runCli(...noOption, pkgPaths.current)
 
@@ -527,7 +527,7 @@ describe('config', () => {
     ])('should reset testMatch if testRegex is used', async (jestCfg) => {
       expect.assertions(1)
       fs.existsSync.mockImplementation(() => true)
-      jest.mock(pkgPaths.next, () => jestCfg, { virtual: true })
+      jest.doMock(pkgPaths.next, () => jestCfg, { virtual: true })
 
       const res = await runCli(...noOption, pkgPaths.current)
 

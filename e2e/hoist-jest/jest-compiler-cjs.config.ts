@@ -5,6 +5,7 @@ import type { TsJestTransformerOptions } from '../../src'
 
 export default defineConfig({
   displayName: 'hoist-jest-compiler-cjs',
+  automock: true,
   transform: {
     [TS_JS_TRANSFORM_PATTERN]: [
       '<rootDir>/../../dist/index.js',
