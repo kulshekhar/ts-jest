@@ -24,6 +24,12 @@
   "ignorePaths": [".github/workflows/audit.yml"],
   "packageRules": [
     {
+      "description": "Wait 10 days before proposing a new npm release (overrides the 3 days set by npm:unpublishSafe)",
+      "matchDatasources": ["npm"],
+      "matchUpdateTypes": ["major", "minor", "patch"],
+      "minimumReleaseAge": "10 days"
+    },
+    {
       "matchPaths": ["**/*"],
       "matchUpdateTypes": ["major"],
       "enabled": false

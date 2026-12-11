@@ -52,7 +52,7 @@ export const runNpmCi = async (fixtureName: string): Promise<void> => {
     throw new Error(`E2E fixture ${fixtureName} must contain a package-lock.json before running npm ci`)
   }
 
-  const result = await runCommand('npm', ['ci'], fixturePath, INSTALL_TIMEOUT)
+  const result = await runCommand('npm', ['ci', '--ignore-scripts'], fixturePath, INSTALL_TIMEOUT)
 
   if (result.exitCode !== 0) {
     throw new Error(`npm ci failed for ${fixtureName}\n${result.stdout}\n${result.stderr}`)

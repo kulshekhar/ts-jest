@@ -20,9 +20,22 @@ const executeTest = () => {
   logger.log('installing bundled version of ts-jest')
   logger.log()
 
-  execa.sync('npm', ['install', '--legacy-peer-deps', '--no-package-lock', '--no-shrinkwrap', '--no-save', bundle], {
-    cwd: projectPath,
-  })
+  // --min-release-age=0: this install ignores the lockfile, so skip the .npmrc cooldown for already-chosen deps
+  execa.sync(
+    'npm',
+    [
+      'install',
+      '--legacy-peer-deps',
+      '--no-package-lock',
+      '--no-shrinkwrap',
+      '--no-save',
+      '--min-release-age=0',
+      bundle,
+    ],
+    {
+      cwd: projectPath,
+    }
+  )
   logger.log()
 
   const cmdLine = ['npm', 'run', 'test-all']

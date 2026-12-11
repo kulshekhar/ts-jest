@@ -55,12 +55,16 @@ jobs:
         with:
           fetch-depth: 20
           fetch-tags: false
+          persist-credentials: false
 
       - name: Setup workspace ⚙️
         uses: ./.github/actions/setup-workspace
         with:
           os: ubuntu-latest
           node-version: 22
+
+      - name: Verify dependency signatures 🔏
+        run: npm audit signatures
 
       - name: Run lint 🔍
         run: npm run lint
@@ -79,6 +83,7 @@ jobs:
         with:
           fetch-depth: 0
           fetch-tags: false
+          persist-credentials: false
 
       - name: Setup workspace ⚙️
         uses: ./.github/actions/setup-workspace

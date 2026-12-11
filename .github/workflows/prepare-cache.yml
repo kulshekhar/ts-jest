@@ -24,6 +24,7 @@ jobs:
         with:
           fetch-depth: 20
           fetch-tags: false
+          persist-credentials: false
 
       - name: Setup workspace ⚙️
         uses: ./.github/actions/setup-workspace

@@ -30,6 +30,7 @@ jobs:
           ref: ${{ github.event.workflow_run.head_sha }}
           fetch-depth: 1
           fetch-tags: false
+          persist-credentials: false
 
       - id: release_type
         name: Identify release type
@@ -53,12 +54,14 @@ jobs:
           ref: ${{ github.event.workflow_run.head_sha }}
           fetch-depth: 1
           fetch-tags: false
+          persist-credentials: false
 
       - name: Setup Node ⚙️
         uses: ./.github/actions/setup-node
         with:
           cache-dependency-path: 'package-lock.json'
           node-version: 24.23.0
+          cache: ''
 
       - name: Install 🔧
         run: npm ci --ignore-scripts
