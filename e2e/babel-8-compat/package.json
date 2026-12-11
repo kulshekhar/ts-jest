@@ -7,5 +7,9 @@
     "babel-jest": "^30.5.2",
     "jest": "^30.5.2",
     "typescript": "~5.9.3"
+  },
+  "overrides": {
+    "glob": "^14.0.9",
+    "minimatch": "^11.0.12"
   }
 }
