@@ -56,7 +56,7 @@ describe('TsJestTransformer', () => {
           "compiler",
           "depGraphs",
           "watchMode",
-          "unknownOptionsWarned",
+          "optionsValidated",
         ]
       `)
     })
@@ -188,82 +188,86 @@ describe('TsJestTransformer', () => {
       })
     })
 
-    test('should warn on unknown transformer tuple options', () => {
-      // @ts-expect-error testing purpose
-      TsJestTransformer._cachedConfigSets = []
-      const transformer = new TsJestTransformer({
-        tsconfig: false,
-        astTransformer: ['dummy-transformer'],
+    describe('options validation', () => {
+      let consoleWarnSpy: jest.SpyInstance
+
+      beforeEach(() => {
+        consoleWarnSpy = jest.spyOn(console, 'warn').mockImplementation(() => undefined)
+        // @ts-expect-error testing purpose
+        TsJestTransformer._cachedConfigSets = []
       })
-      // @ts-expect-error testing purpose
-      transformer._configsFor(baseTransformOptions)
 
-      expect(logTarget.filteredLines(LogLevels.warn)).toEqual([
-        expect.stringContaining('Unknown "ts-jest" config option "astTransformer".'),
-      ])
-    })
-
-    test('should not emit unknown option warning for deprecated backported options', () => {
-      // @ts-expect-error testing purpose
-      TsJestTransformer._cachedConfigSets = []
-      const transformer = new TsJestTransformer({
-        tsConfig: false,
+      afterEach(() => {
+        consoleWarnSpy.mockRestore()
       })
-      // @ts-expect-error testing purpose
-      transformer._configsFor(baseTransformOptions)
 
-      const warnings = logTarget.filteredLines(LogLevels.warn)
-      expect(warnings.some((line) => line.includes('tsConfig') && line.includes('deprecated'))).toBe(true)
-      expect(warnings.some((line) => line.includes('Unknown "ts-jest" config option'))).toBe(false)
-    })
+      test('should warn on unknown transformer tuple options', () => {
+        const transformer = new TsJestTransformer({
+          tsconfig: false,
+          astTransformer: ['dummy-transformer'],
+        })
+        // @ts-expect-error testing purpose
+        transformer._configsFor(baseTransformOptions)
 
-    test('should not warn on custom options forwarded by a TsJestTransformer subclass', () => {
-      // @ts-expect-error testing purpose
-      TsJestTransformer._cachedConfigSets = []
-      class CustomTransformer extends TsJestTransformer {
-        readonly customFlag: boolean
+        expect(consoleWarnSpy).toHaveBeenCalledTimes(1)
+        expect(consoleWarnSpy).toHaveBeenCalledWith(expect.stringContaining('astTransformer'))
+      })
 
-        constructor(options?: Record<string, unknown>) {
-          super(options)
-          this.customFlag = Boolean(options?.customFlag)
+      test('should not warn on deprecated backported options as unknown options', () => {
+        const transformer = new TsJestTransformer({
+          tsConfig: false,
+        })
+        // @ts-expect-error testing purpose
+        transformer._configsFor(baseTransformOptions)
+
+        const warnings = logTarget.filteredLines(LogLevels.warn)
+        expect(warnings.some((line) => line.includes('tsConfig') && line.includes('deprecated'))).toBe(true)
+        expect(consoleWarnSpy).not.toHaveBeenCalled()
+      })
+
+      test('should not warn on custom options forwarded by a TsJestTransformer subclass', () => {
+        class CustomTransformer extends TsJestTransformer {
+          readonly customFlag: boolean
+
+          constructor(options?: Record<string, unknown>) {
+            super(options)
+            this.customFlag = Boolean(options?.customFlag)
+          }
         }
-      }
 
-      const customTransformer = new CustomTransformer({
-        tsconfig: false,
-        customFlag: true,
+        const customTransformer = new CustomTransformer({
+          tsconfig: false,
+          customFlag: true,
+        })
+        // @ts-expect-error testing purpose
+        customTransformer._configsFor(baseTransformOptions)
+
+        expect(customTransformer.customFlag).toBe(true)
+        expect(consoleWarnSpy).not.toHaveBeenCalled()
       })
-      // @ts-expect-error testing purpose
-      customTransformer._configsFor(baseTransformOptions)
 
-      expect(customTransformer.customFlag).toBe(true)
-      expect(logTarget.filteredLines(LogLevels.warn)).toEqual([])
-    })
+      test('should validate options once when a subclass created the cached config set first', () => {
+        class CustomTransformer extends TsJestTransformer {}
+        const transformerOptions = {
+          tsconfig: false,
+          astTransformer: ['dummy-transformer'],
+        }
 
-    test('should warn on unknown options when a subclass created the cached config set first', () => {
-      // @ts-expect-error testing purpose
-      TsJestTransformer._cachedConfigSets = []
-      class CustomTransformer extends TsJestTransformer {}
-      const transformerOptions = {
-        tsconfig: false,
-        astTransformer: ['dummy-transformer'],
-      }
+        // @ts-expect-error testing purpose
+        new CustomTransformer(transformerOptions)._configsFor(baseTransformOptions)
 
-      // @ts-expect-error testing purpose
-      new CustomTransformer(transformerOptions)._configsFor(baseTransformOptions)
+        expect(consoleWarnSpy).not.toHaveBeenCalled()
 
-      expect(logTarget.filteredLines(LogLevels.warn)).toEqual([])
+        // @ts-expect-error testing purpose
+        new TsJestTransformer(transformerOptions)._configsFor(baseTransformOptions)
+        // @ts-expect-error testing purpose
+        new TsJestTransformer(transformerOptions)._configsFor(baseTransformOptions)
 
-      // @ts-expect-error testing purpose
-      new TsJestTransformer(transformerOptions)._configsFor(baseTransformOptions)
-      // @ts-expect-error testing purpose
-      new TsJestTransformer(transformerOptions)._configsFor(baseTransformOptions)
-
-      // @ts-expect-error testing purpose
-      expect(TsJestTransformer._cachedConfigSets).toHaveLength(1)
-      expect(logTarget.filteredLines(LogLevels.warn)).toEqual([
-        expect.stringContaining('Unknown "ts-jest" config option "astTransformer".'),
-      ])
+        // @ts-expect-error testing purpose
+        expect(TsJestTransformer._cachedConfigSets).toHaveLength(1)
+        expect(consoleWarnSpy).toHaveBeenCalledTimes(1)
+        expect(consoleWarnSpy).toHaveBeenCalledWith(expect.stringContaining('astTransformer'))
+      })
     })
   })
 

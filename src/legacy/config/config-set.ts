@@ -40,7 +40,7 @@ import { normalizeSlashes } from '../../utils/normalize-slashes'
 import { sha1 } from '../../utils/sha1'
 import { TSError } from '../../utils/ts-error'
 
-import { warnUnknownOptions } from './known-options'
+import { validateTsJestOptions } from './validate-options'
 
 interface TsJestDiagnosticsCfg {
   pretty: boolean
@@ -248,10 +248,10 @@ export class ConfigSet {
   /**
    * @internal
    */
-  warnUnknownOptions(): void {
+  validateOptions(): void {
     const tsJestCfg = this._jestCfg.globals && this._jestCfg.globals['ts-jest']
     if (tsJestCfg) {
-      warnUnknownOptions(this.logger, tsJestCfg as TsJestTransformerOptions)
+      validateTsJestOptions(tsJestCfg)
     }
   }
 

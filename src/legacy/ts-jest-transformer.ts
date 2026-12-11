@@ -30,7 +30,7 @@ interface CachedConfigSet {
   compiler: CompilerInstance
   depGraphs: Map<string, DepGraphInfo>
   watchMode: boolean
-  unknownOptionsWarned: boolean
+  optionsValidated: boolean
 }
 
 interface TsJestHooksMap {
@@ -101,7 +101,7 @@ export class TsJestTransformer implements SyncTransformer<TsJestTransformerOptio
       this._depGraphs = ccs.depGraphs
       this._watchMode = ccs.watchMode
       configSet = ccs.configSet
-      this._warnUnknownOptionsOnce(ccs)
+      this._validateOptionsOnce(ccs)
     } else {
       // try to look-it up by stringified version
       const serializedJestCfg = stringify(config)
@@ -119,7 +119,7 @@ export class TsJestTransformer implements SyncTransformer<TsJestTransformerOptio
         this._depGraphs = serializedCcs.depGraphs
         this._watchMode = serializedCcs.watchMode
         configSet = serializedCcs.configSet
-        this._warnUnknownOptionsOnce(serializedCcs)
+        this._validateOptionsOnce(serializedCcs)
       } else {
         // create the new record in the index
         this._logger.info('no matching config-set found, creating a new one')
@@ -143,7 +143,7 @@ export class TsJestTransformer implements SyncTransformer<TsJestTransformerOptio
           : config
         configSet = this._createConfigSet(migratedConfig)
         if (this._isBuiltInTransformer) {
-          configSet.warnUnknownOptions()
+          configSet.validateOptions()
         }
         const jest = { ...migratedConfig }
         // we need to remove some stuff from jest config
@@ -161,7 +161,7 @@ export class TsJestTransformer implements SyncTransformer<TsJestTransformerOptio
           compiler: this._compiler,
           depGraphs: this._depGraphs,
           watchMode: this._watchMode,
-          unknownOptionsWarned: this._isBuiltInTransformer,
+          optionsValidated: this._isBuiltInTransformer,
         })
       }
     }
@@ -170,13 +170,13 @@ export class TsJestTransformer implements SyncTransformer<TsJestTransformerOptio
   }
 
   /**
-   * A cached config set may have been created by a `TsJestTransformer` subclass, which skips unknown option
-   * validation. Validate it the first time the built-in transformer uses it.
+   * A cached config set may have been created by a `TsJestTransformer` subclass, which skips option validation.
+   * Validate it the first time the built-in transformer uses it.
    */
-  private _warnUnknownOptionsOnce(cachedConfigSet: CachedConfigSet): void {
-    if (this._isBuiltInTransformer && !cachedConfigSet.unknownOptionsWarned) {
-      cachedConfigSet.unknownOptionsWarned = true
-      cachedConfigSet.configSet.warnUnknownOptions()
+  private _validateOptionsOnce(cachedConfigSet: CachedConfigSet): void {
+    if (this._isBuiltInTransformer && !cachedConfigSet.optionsValidated) {
+      cachedConfigSet.optionsValidated = true
+      cachedConfigSet.configSet.validateOptions()
     }
   }
 

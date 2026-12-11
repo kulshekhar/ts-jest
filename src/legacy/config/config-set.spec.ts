@@ -1293,83 +1293,110 @@ describe('config-set', () => {
     })
   })
 
-  describe('unknown options', () => {
+  describe('validateOptions', () => {
+    let consoleWarnSpy: jest.SpyInstance
+
+    // eslint-disable-next-line no-control-regex
+    const warnings = () => consoleWarnSpy.mock.calls.map(([message]) => String(message).replace(/\u001b\[\d+m/g, ''))
+
+    beforeEach(() => {
+      consoleWarnSpy = jest.spyOn(console, 'warn').mockImplementation(() => undefined)
+    })
+
+    afterEach(() => {
+      consoleWarnSpy.mockRestore()
+    })
+
     it('should warn when an unknown option is provided', () => {
-      const logger = testing.createLoggerMock()
       const cs = createConfigSet({
-        logger,
         tsJestConfig: {
           tsconfig: false,
           astTransformer: ['dummy-transformer'],
         },
       })
 
-      expect(logger.target.filteredLines(LogLevels.warn)).toEqual([])
+      expect(consoleWarnSpy).not.toHaveBeenCalled()
 
-      cs.warnUnknownOptions()
+      cs.validateOptions()
 
-      expect(logger.target.filteredLines(LogLevels.warn)).toMatchInlineSnapshot(`
+      expect(warnings()).toMatchInlineSnapshot(`
         [
-          "[level:40] Unknown "ts-jest" config option "astTransformer". Valid options are: astTransformers, babelConfig, compiler, diagnostics, isolatedModules, stringifyContentPathRegex, tsconfig, useESM.
+          "● ts-jest Validation Warning:
+
+          Unknown option "astTransformer" with value ["dummy-transformer"] was found. Did you mean "astTransformers"?
+          This is probably a typing mistake. Fixing it will remove this message.
+
+          ts-jest Configuration Documentation:
+          https://kulshekhar.github.io/ts-jest/docs/getting-started/options
         ",
         ]
       `)
     })
 
-    it('should warn for each unknown option when multiple unknown options are provided', () => {
-      const logger = testing.createLoggerMock()
+    it('should warn for each unknown option, including nested ones', () => {
       const cs = createConfigSet({
-        logger,
         tsJestConfig: {
           tsconfig: false,
-          astTransformer: ['dummy-transformer'],
           unknownOption: true,
+          astTransformers: { befor: [] },
+          diagnostics: { warnOnli: true },
         },
       })
 
-      cs.warnUnknownOptions()
+      cs.validateOptions()
 
-      expect(logger.target.filteredLines(LogLevels.warn)).toMatchInlineSnapshot(`
-        [
-          "[level:40] Unknown "ts-jest" config option "astTransformer". Valid options are: astTransformers, babelConfig, compiler, diagnostics, isolatedModules, stringifyContentPathRegex, tsconfig, useESM.
-        ",
-          "[level:40] Unknown "ts-jest" config option "unknownOption". Valid options are: astTransformers, babelConfig, compiler, diagnostics, isolatedModules, stringifyContentPathRegex, tsconfig, useESM.
-        ",
-        ]
-      `)
+      expect(warnings()).toEqual([
+        expect.stringContaining('Unknown option "unknownOption" with value true was found.'),
+        expect.stringContaining('Unknown option "astTransformers.befor" with value [] was found.'),
+        expect.stringContaining('Unknown option "diagnostics.warnOnli" with value true was found.'),
+      ])
     })
 
-    it('should not warn when only known options are provided', () => {
-      const logger = testing.createLoggerMock()
+    it('should warn instead of throwing when an option has an unsupported value', () => {
       const cs = createConfigSet({
-        logger,
         tsJestConfig: {
-          astTransformers: {},
-          babelConfig: false,
-          compiler: 'typescript',
-          diagnostics: true,
-          isolatedModules: false,
-          stringifyContentPathRegex: '\\.html$',
           tsconfig: false,
-          useESM: false,
-        },
+          useESM: 'yes',
+          diagnostics: { ignoreCodes: {} },
+        } as unknown as TsJestTransformerOptions,
       })
 
-      cs.warnUnknownOptions()
-
-      expect(logger.target.filteredLines(LogLevels.warn)).toEqual([])
+      expect(() => cs.validateOptions()).not.toThrow()
+      expect(warnings()).toEqual([
+        expect.stringContaining('Option "useESM" has an unsupported value "yes".'),
+        expect.stringContaining('Option "diagnostics.ignoreCodes" has an unsupported value {}.'),
+      ])
     })
 
-    it('should not warn when no options are provided', () => {
-      const logger = testing.createLoggerMock()
-      const cs = createConfigSet({
-        logger,
-        tsJestConfig: {},
-      })
+    it.each<TsJestTransformerOptions>([
+      {},
+      {
+        astTransformers: { before: ['dummy-transformer'], after: [], afterDeclarations: [] },
+        babelConfig: { presets: [] },
+        compiler: 'typescript',
+        diagnostics: { pretty: false, ignoreCodes: [6059, 'TS18002'], exclude: ['**/*.ts'], warnOnly: true },
+        isolatedModules: false,
+        stringifyContentPathRegex: /\.html$/,
+        tsconfig: { strict: true },
+        useESM: false,
+      },
+      {
+        babelConfig: 'src/__mocks__/babel-foo.config.js',
+        diagnostics: false,
+        stringifyContentPathRegex: '\\.html$',
+        tsconfig: 'tsconfig.build.json',
+      },
+      {
+        babelConfig: true,
+        diagnostics: { ignoreCodes: '6059,18002' },
+        tsconfig: false,
+      },
+    ])('should not warn when only valid options are provided %#', (tsJestConfig) => {
+      const cs = createConfigSet({ tsJestConfig })
 
-      cs.warnUnknownOptions()
+      cs.validateOptions()
 
-      expect(logger.target.filteredLines(LogLevels.warn)).toEqual([])
+      expect(consoleWarnSpy).not.toHaveBeenCalled()
     })
   })
 })
