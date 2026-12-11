@@ -36,6 +36,7 @@ jobs:
         with:
           fetch-depth: 20
           fetch-tags: false
+          persist-credentials: false
 
       - name: Initialize CodeQL ⚙️
         uses: github/codeql-action/init@b7351df727350dca84cb9d725d57dcf5bc82ba26 # v3

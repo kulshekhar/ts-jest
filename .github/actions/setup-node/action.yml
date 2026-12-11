@@ -8,6 +8,11 @@ inputs:
     required: false
     type: string
     default: '24'
+  cache:
+    description: Package manager to cache. Pass an empty string to disable caching (used by release jobs to avoid cache poisoning).
+    required: false
+    type: string
+    default: 'npm'
 
 runs:
   using: composite
@@ -15,7 +20,7 @@ runs:
     - name: Setup Node version ⚙️
       uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
       with:
-        cache: npm
+        cache: ${{ inputs.cache }}
         cache-dependency-path: ${{ inputs.cache-dependency-path }}
         node-version: ${{ inputs.node-version }}
         registry-url: https://registry.npmjs.org/

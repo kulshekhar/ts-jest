@@ -15,6 +15,7 @@
   "prConcurrentLimit": 2,
   "semanticCommits": "enabled",
   "internalChecksFilter": "strict",
+  "minimumReleaseAge": "10 days",
   "ignoreDeps": [
     "@mdx-js/react",
     "@types/react",
