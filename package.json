@@ -115,7 +115,7 @@
     "conventional-changelog": "^7.2.1",
     "esbuild": "~0.28.2",
     "eslint": "^9.39.5",
-    "eslint-config-prettier": "^10.1.9",
+    "eslint-config-prettier": "^10.2.0",
     "eslint-plugin-import": "^2.32.0",
     "eslint-plugin-jest": "^28.14.0",
     "eslint-plugin-jsdoc": "^50.8.0",
