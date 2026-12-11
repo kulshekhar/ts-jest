@@ -62,15 +62,9 @@ We **DO NOT** use [SemVer](https://semver.org/) for versioning. Though you can t
 ## Authors/maintainers
 
 - **Kulshekhar Kabra** - [kulshekhar](https://github.com/kulshekhar)
-- **Gustav Wengel** - [GeeWee](https://github.com/GeeWee)
 - **Ahn** - [ahnpnl](https://github.com/ahnpnl)
-- **Huafu Gandon** - [huafu](https://github.com/huafu)
 
 See also the list of [contributors](https://github.com/kulshekhar/ts-jest/contributors) who participated in this project.
-
-## Supporters
-
-- [JetBrains](https://www.jetbrains.com/?from=ts-jest) has been kind enough to support ts-jest with a [license for open source] (https://www.jetbrains.com/community/opensource/?from=ts-jest).
 
 ## License
 
