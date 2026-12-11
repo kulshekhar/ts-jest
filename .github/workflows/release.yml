@@ -60,7 +60,7 @@ jobs:
         uses: ./.github/actions/setup-node
         with:
           cache-dependency-path: 'package-lock.json'
-          node-version: 24.23.0
+          node-version: 24.24.0
           cache: ''
 
       - name: Install 🔧
