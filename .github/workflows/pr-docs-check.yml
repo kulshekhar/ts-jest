@@ -15,8 +15,14 @@ concurrency:
   group: preview-doc-pr-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   deploy-preview:
+    permissions:
+      contents: write # for rossjrw/pr-preview-action to push to gh-pages branch
+      pull-requests: write # for rossjrw/pr-preview-action to comment the preview URL
     runs-on: ubuntu-latest
     steps:
       - name: Checkout️ 🛎
