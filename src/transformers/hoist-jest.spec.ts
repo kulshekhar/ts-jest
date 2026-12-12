@@ -168,7 +168,7 @@ const printer = ts.createPrinter()
 describe('hoist-jest', () => {
   test('should have correct transformer name and version', () => {
     expect(name).toBe('hoist-jest')
-    expect(version).toBe(4)
+    expect(version).toBe(5)
   })
 
   test('should hoist correctly when not using @jest/globals', () => {
@@ -187,6 +187,152 @@ describe('hoist-jest', () => {
     const transformedSourceFile = result.transformed[0]
 
     expect(printer.printFile(transformedSourceFile)).toMatchSnapshot()
+  })
+
+  test('should hoist calls on the @jest/globals jest object inside blocks', () => {
+    const code = `
+      import { jest as aliasedJest } from '@jest/globals'
+      import * as JestGlobals from '@jest/globals'
+      describe('aliased', () => {
+        const a = require('./a')
+        aliasedJest.mock('./a')
+      })
+      describe('namespace', () => {
+        const b = require('./b')
+        JestGlobals.jest.mock('./b')
+      })
+    `
+    const sourceFile = ts.createSourceFile(__filename, code, ts.ScriptTarget.ES2015)
+    const result = ts.transform(sourceFile, [hoistJest(makeCompiler())])
+    const output = printer.printFile(result.transformed[0])
+
+    expect(output).toMatch(/aliasedJest\.mock\("\.\/a"\);\s+const a = require\("\.\/a"\);/)
+    expect(output).toMatch(/JestGlobals\.jest\.mock\("\.\/b"\);\s+const b = require\("\.\/b"\);/)
+  })
+
+  test('should keep hoisting global jest calls inside blocks when jest is also imported from @jest/globals', () => {
+    const code = `
+      import { jest as aliasedJest } from '@jest/globals'
+      describe('global jest', () => {
+        const a = require('./a')
+        jest.mock('./a')
+      })
+    `
+    const sourceFile = ts.createSourceFile(__filename, code, ts.ScriptTarget.ES2015)
+    const result = ts.transform(sourceFile, [hoistJest(makeCompiler())])
+    const output = printer.printFile(result.transformed[0])
+
+    expect(output).toMatch(/jest\.mock\("\.\/a"\);\s+const a = require\("\.\/a"\);/)
+  })
+
+  test('should not hoist calls on a local binding which shadows the @jest/globals import', () => {
+    const code = `
+      import { jest as aliasedJest } from '@jest/globals'
+      describe('const', () => {
+        const aliasedJest = { mock(_: string) {} }
+        aliasedJest.mock('./a')
+      })
+      describe('destructuring', () => {
+        const { aliasedJest } = { aliasedJest: { mock(_: string) {} } }
+        aliasedJest.mock('./b')
+      })
+      describe('function declaration', () => {
+        function aliasedJest() {}
+        aliasedJest.mock('./c')
+      })
+      describe('outer block', () => {
+        const aliasedJest = { mock(_: string) {} }
+        describe('inner block', () => {
+          const x = require('./d')
+          aliasedJest.mock('./d')
+        })
+      })
+      try {
+        throw new Error()
+      } catch (aliasedJest) {
+        const x = require('./e')
+        aliasedJest.mock('./e')
+      }
+      for (const aliasedJest of [{ mock(_: string) {} }]) {
+        const x = require('./f')
+        aliasedJest.mock('./f')
+      }
+    `
+    const sourceFile = ts.createSourceFile(__filename, code, ts.ScriptTarget.ES2015)
+    const result = ts.transform(sourceFile, [hoistJest(makeCompiler())])
+    const output = printer.printFile(result.transformed[0])
+
+    expect(output).toMatch(/const aliasedJest = \{ mock\(_: string\) \{ \} \};\s+aliasedJest\.mock\("\.\/a"\);/)
+    expect(output).toMatch(/const \{ aliasedJest \} = [^;]+;\s+aliasedJest\.mock\("\.\/b"\);/)
+    expect(output).toMatch(/function aliasedJest\(\) \{ \}\s+aliasedJest\.mock\("\.\/c"\);/)
+    expect(output).toMatch(/const x = require\("\.\/d"\);\s+aliasedJest\.mock\("\.\/d"\);/)
+    expect(output).toMatch(/const x = require\("\.\/e"\);\s+aliasedJest\.mock\("\.\/e"\);/)
+    expect(output).toMatch(/const x = require\("\.\/f"\);\s+aliasedJest\.mock\("\.\/f"\);/)
+  })
+
+  test('should not hoist calls on a function parameter which shadows the @jest/globals import', () => {
+    const code = `
+      import { jest as aliasedJest } from '@jest/globals'
+      function register(aliasedJest: { mock(name: string): void }) {
+        const a = require('./a')
+        aliasedJest.mock('./a')
+      }
+      const arrow = ({ aliasedJest }: { aliasedJest: { mock(name: string): void } }) => {
+        const b = require('./b')
+        aliasedJest.mock('./b')
+      }
+    `
+    const sourceFile = ts.createSourceFile(__filename, code, ts.ScriptTarget.ES2015)
+    const result = ts.transform(sourceFile, [hoistJest(makeCompiler())])
+    const output = printer.printFile(result.transformed[0])
+
+    expect(output).toMatch(/const a = require\("\.\/a"\);\s+aliasedJest\.mock\("\.\/a"\);/)
+    expect(output).toMatch(/const b = require\("\.\/b"\);\s+aliasedJest\.mock\("\.\/b"\);/)
+  })
+
+  test('should still hoist the @jest/globals import in a block next to an unrelated shadowing binding', () => {
+    const code = `
+      import { jest as aliasedJest } from '@jest/globals'
+      function register(other: number) {
+        const a = require('./a')
+        aliasedJest.mock('./a')
+      }
+    `
+    const sourceFile = ts.createSourceFile(__filename, code, ts.ScriptTarget.ES2015)
+    const result = ts.transform(sourceFile, [hoistJest(makeCompiler())])
+    const output = printer.printFile(result.transformed[0])
+
+    expect(output).toMatch(/aliasedJest\.mock\("\.\/a"\);\s+const a = require\("\.\/a"\);/)
+  })
+
+  test('should hoist the @jest/globals import in a block after a sibling scope that shadows it', () => {
+    const code = `
+      import { jest as aliasedJest } from '@jest/globals'
+      describe('suite', () => {
+        const helper = (aliasedJest: unknown) => aliasedJest
+        const a = require('./a')
+        aliasedJest.mock('./a')
+      })
+    `
+    const sourceFile = ts.createSourceFile(__filename, code, ts.ScriptTarget.ES2015)
+    const result = ts.transform(sourceFile, [hoistJest(makeCompiler())])
+    const output = printer.printFile(result.transformed[0])
+
+    expect(output).toMatch(/aliasedJest\.mock\("\.\/a"\);\s+const helper/)
+  })
+
+  test('should not hoist calls on a local binding which shadows the global jest', () => {
+    const code = `
+      describe('suite', () => {
+        const jest = { mock(_: string) {} }
+        jest.mock('./a')
+      })
+    `
+    const sourceFile = ts.createSourceFile(__filename, code, ts.ScriptTarget.ES2015)
+    const result = ts.transform(sourceFile, [hoistJest(makeCompiler())])
+    const output = printer.printFile(result.transformed[0])
+
+    expect(output).toMatch(/const jest = \{ mock\(_: string\) \{ \} \};\s+jest\.mock\("\.\/a"\);/)
   })
 
   test('should preserve source order across same-category statements', () => {
