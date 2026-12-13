@@ -80,9 +80,6 @@ const createValidator = (jestValidate: JestValidate) => {
   const validationOptions: Omit<ValidationOptions, 'exampleConfig'> = {
     comment: COMMENT,
     title: { warning: TITLE },
-    deprecatedConfig: Object.fromEntries(DEPRECATED_OPTIONS.map((option) => [option, () => ''])),
-    // `backportJestConfig` already warns about deprecated options
-    deprecate: () => false,
     // Warn instead of throwing, so configs which worked before keep working
     error: (option, received, _defaultValue, _options, path) => {
       warn(`  Option "${[...(path ?? []), option].join('.')}" has an unsupported value ${format(received)}.`)
@@ -113,9 +110,19 @@ const createValidator = (jestValidate: JestValidate) => {
         ]),
     )
 
+  /**
+   * `backportJestConfig` already warns about deprecated root options. Nested ones aren't migrated, so they are
+   * still reported as unknown.
+   */
+  const withoutDeprecatedOptions = (config: ConfigObject): ConfigObject =>
+    Object.fromEntries(Object.entries(config).filter(([key]) => !DEPRECATED_OPTIONS.includes(key)))
+
   return (options: ConfigObject): void => {
     try {
-      validate(withoutMaxWorkers(options, exampleConfig), { ...validationOptions, exampleConfig })
+      validate(withoutMaxWorkers(withoutDeprecatedOptions(options), exampleConfig), {
+        ...validationOptions,
+        exampleConfig,
+      })
       if (isPlainObject(options.diagnostics)) {
         const diagnosticsConfig = { diagnostics: diagnosticsExampleConfig }
         validate(withoutMaxWorkers({ diagnostics: options.diagnostics }, diagnosticsConfig), {

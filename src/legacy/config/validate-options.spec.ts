@@ -97,6 +97,14 @@ describe('validateTsJestOptions', () => {
     expect(consoleWarnSpy).not.toHaveBeenCalled()
   })
 
+  it('should warn about deprecated option names when they are nested', () => {
+    validateTsJestOptions({ diagnostics: { typeCheck: false } } as unknown as TsJestTransformerOptions)
+
+    expect(warnings()).toEqual([
+      expect.stringContaining('Unknown option "diagnostics.typeCheck" with value false was found.'),
+    ])
+  })
+
   it('should log each warning only once', () => {
     validateTsJestOptions({ astTransformer: [] })
     validateTsJestOptions({ astTransformer: [] })
