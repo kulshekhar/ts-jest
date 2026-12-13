@@ -311,6 +311,13 @@ describe('config', () => {
       mockedProcess.cwd.mockImplementation(() => __dirname)
     })
 
+    it('should fail if no config file is given', async () => {
+      expect.assertions(2)
+      const res = await runCli(...noOption)
+      expect(res.log).toMatch(/Missing the <config-file> argument/)
+      expect(res.exitCode).toBe(1)
+    })
+
     it('should fail if the config file does not exist', async () => {
       expect.assertions(1)
       fs.existsSync.mockImplementation(() => false)

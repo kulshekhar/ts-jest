@@ -64,6 +64,9 @@ const migratePresetToTransformConfig = (
 export const run: CliCommand = async (args: CliCommandArgs /* , logger: Logger*/) => {
   const nullLogger = createLogger({ targets: [] })
   const file = args._[0]?.toString()
+  if (!file) {
+    throw new Error('Missing the <config-file> argument. Run "ts-jest help config:migrate" for usage.')
+  }
   const filePath = resolve(process.cwd(), file)
   if (!existsSync(filePath)) {
     throw new Error(`Configuration file ${file} does not exists.`)
