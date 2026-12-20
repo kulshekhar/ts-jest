@@ -371,7 +371,10 @@ export class TsJestTransformer implements SyncTransformer<TsJestTransformerOptio
           resolvedModuleNames,
         })
       }
-      resolvedModuleNames.forEach((moduleName) => {
+      const declarationFileNames = configs.parsedTsConfig.fileNames.filter(
+        (fileName: string) => fileName.endsWith(DECLARATION_TYPE_EXT) && existsSync(fileName),
+      )
+      resolvedModuleNames.concat(declarationFileNames).forEach((moduleName) => {
         constructingCacheKeyElements.push(
           CACHE_KEY_EL_SEPARATOR,
           moduleName,

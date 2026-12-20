@@ -372,6 +372,24 @@ describe('TsJestTransformer', () => {
       )
     })
 
+    test('should be different when a declaration file included by tsconfig changes', () => {
+      const projectDir = path.join(cacheDir, 'ambient-declarations')
+      const declarationFile = path.join(projectDir, 'types.d.ts')
+      const tsconfigFile = path.join(projectDir, 'tsconfig.json')
+      fs.mkdirSync(projectDir, { recursive: true })
+      fs.writeFileSync(declarationFile, 'declare const MY_GLOBAL: number')
+      fs.writeFileSync(tsconfigFile, JSON.stringify({ include: ['types.d.ts'] }))
+      jest.spyOn(TsJestCompiler.prototype, 'getResolvedModules').mockReturnValueOnce([])
+      tr = new TsJestTransformer({ tsconfig: tsconfigFile })
+
+      const cacheKey1 = tr.getCacheKey(input.fileContent, input.fileName, transformOptionsWithCache)
+
+      fs.utimesSync(declarationFile, new Date(2000, 0, 1), new Date(2000, 0, 1))
+      const cacheKey2 = tr.getCacheKey(input.fileContent, input.fileName, transformOptionsWithCache)
+
+      expect(cacheKey1).not.toEqual(cacheKey2)
+    })
+
     test('should be different with non existed imported modules', () => {
       jest
         .spyOn(TsJestCompiler.prototype, 'getResolvedModules')
