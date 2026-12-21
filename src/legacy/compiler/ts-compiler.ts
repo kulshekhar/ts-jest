@@ -1,4 +1,4 @@
-import { basename, normalize } from 'path'
+import { basename, dirname, normalize } from 'path'
 
 import { LogContexts, Logger, LogLevels } from 'bs-logger'
 import memoize from 'lodash.memoize'
@@ -15,9 +15,11 @@ import ts, {
   ModuleResolutionHost,
   ParsedCommandLine,
   Program,
+  ProjectReference,
   ResolutionMode,
   ResolvedModuleFull,
   ResolvedModuleWithFailedLookupLocations,
+  ResolvedProjectReference,
   SourceFile,
   TransformerFactory,
   TranspileOutput,
@@ -94,6 +96,10 @@ export class TsCompiler implements TsCompilerInstance {
    * @internal
    */
   private readonly _moduleResolutionCache: ModuleResolutionCache | undefined
+  /**
+   * @internal
+   */
+  private readonly _projectReferenceRedirects: Map<string, ResolvedProjectReference> | undefined
 
   program: Program | undefined
 
@@ -131,6 +137,7 @@ export class TsCompiler implements TsCompilerInstance {
         this._ts.sys.useCaseSensitiveFileNames ? (x) => x : (x) => x.toLowerCase(),
         this._initialCompilerOptions,
       )
+      this._projectReferenceRedirects = this._getProjectReferenceRedirects(this._parsedTsConfig.projectReferences)
       this._createLanguageService()
     }
   }
@@ -699,6 +706,45 @@ export class TsCompiler implements TsCompilerInstance {
   }
 
   /**
+   * Map each source file of a referenced project, including transitive references, to that
+   * project, so imports from those files resolve with its own compiler options (e.g. `paths`)
+   * like `tsc` does, instead of with the options of the tsconfig ts-jest uses.
+   *
+   * @see https://github.com/kulshekhar/ts-jest/issues/4702
+   * @internal
+   */
+  private _getProjectReferenceRedirects(
+    projectReferences: readonly ProjectReference[] | undefined,
+    redirects = new Map<string, ResolvedProjectReference>(),
+    visitedConfigFiles = new Set<string>(),
+  ): Map<string, ResolvedProjectReference> {
+    for (const projectReference of projectReferences ?? []) {
+      const configFileName = this._ts.resolveProjectReferencePath(projectReference)
+      if (visitedConfigFiles.has(configFileName)) continue
+      visitedConfigFiles.add(configFileName)
+
+      const sourceFile = this._ts.readJsonConfigFile(configFileName, this._ts.sys.readFile)
+      const commandLine = this._ts.parseJsonSourceFileConfigFileContent(
+        sourceFile,
+        this._ts.sys,
+        dirname(configFileName),
+        undefined,
+        configFileName,
+      )
+      const resolvedProjectReference: ResolvedProjectReference = { commandLine, sourceFile }
+      for (const fileName of commandLine.fileNames) {
+        const normalizedFileName = normalize(fileName)
+        if (!redirects.has(normalizedFileName)) {
+          redirects.set(normalizedFileName, resolvedProjectReference)
+        }
+      }
+      this._getProjectReferenceRedirects(commandLine.projectReferences, redirects, visitedConfigFiles)
+    }
+
+    return redirects
+  }
+
+  /**
    * Resolve modules with the compiler options from tsconfig, not with the ones
    * `fixupCompilerOptionsForModuleKind` derives for each compile. Those adapt options
    * such as `module` and `moduleResolution` to what ts-jest emits, e.g. Node10 instead
@@ -722,7 +768,7 @@ export class TsCompiler implements TsCompilerInstance {
       this._moduleResolutionHost!,
       // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
       this._moduleResolutionCache!,
-      undefined,
+      this._projectReferenceRedirects?.get(normalize(containingFile)),
       resolutionMode,
     )
   }
