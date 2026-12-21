@@ -176,6 +176,63 @@ describe('TsCompiler', () => {
     })
   })
 
+  describe('module resolution with project references', () => {
+    let root: string
+
+    beforeEach(() => {
+      // the native variant expands Windows 8.3 short names (e.g. RUNNER~1) like the TS module resolver does
+      root = realpathSync.native(mkdtempSync(join(tmpdir(), 'ts-jest-references-')))
+    })
+
+    afterEach(() => {
+      rmSync(root, { recursive: true, force: true })
+    })
+
+    function createProject(name: string, tsconfig: TsConfigJson): void {
+      mkdirSync(join(root, name, 'src', 'common'), { recursive: true })
+      writeFileSync(join(root, name, 'tsconfig.json'), JSON.stringify(tsconfig))
+      writeFileSync(join(root, name, 'src', name + '.ts'), "import { util } from '@common/util'\n")
+      writeFileSync(join(root, name, 'src', 'common', 'util.ts'), `export const util = '${name}'\n`)
+    }
+
+    function resolveCommonUtil(compiler: TsCompiler, project: string): string | undefined {
+      const containingFile = join(root, project, 'src', project + '.ts')
+
+      // @ts-expect-error testing purpose: invoking private methods directly
+      const resolutionMode = compiler._getResolutionMode(containingFile)
+
+      // @ts-expect-error testing purpose: invoking private methods directly
+      const resolvedFileName = compiler._resolveModuleName('@common/util', containingFile, resolutionMode)
+        .resolvedModule?.resolvedFileName
+
+      // TypeScript always reports forward slashes, even on Windows
+      return resolvedFileName === undefined ? undefined : normalize(resolvedFileName)
+    }
+
+    const pathsToOwnCommon = { '@common/*': ['./src/common/*'] }
+
+    test('resolves imports of a referenced project with its own paths', () => {
+      createProject('foo', { compilerOptions: { paths: pathsToOwnCommon }, references: [{ path: '../bar' }] })
+      createProject('bar', { compilerOptions: { composite: true, paths: pathsToOwnCommon } })
+      const compiler = makeCompiler({ tsJestConfig: { tsconfig: join(root, 'foo', 'tsconfig.json') } })
+
+      expect(resolveCommonUtil(compiler, 'foo')).toBe(join(root, 'foo', 'src', 'common', 'util.ts'))
+      expect(resolveCommonUtil(compiler, 'bar')).toBe(join(root, 'bar', 'src', 'common', 'util.ts'))
+    })
+
+    test('resolves imports of a transitively referenced project with its own paths', () => {
+      createProject('foo', { compilerOptions: { paths: pathsToOwnCommon }, references: [{ path: '../bar' }] })
+      createProject('bar', {
+        compilerOptions: { composite: true, paths: pathsToOwnCommon },
+        references: [{ path: '../baz' }],
+      })
+      createProject('baz', { compilerOptions: { composite: true, paths: pathsToOwnCommon } })
+      const compiler = makeCompiler({ tsJestConfig: { tsconfig: join(root, 'foo', 'tsconfig.json') } })
+
+      expect(resolveCommonUtil(compiler, 'baz')).toBe(join(root, 'baz', 'src', 'common', 'util.ts'))
+    })
+  })
+
   describe('_resolveModuleName', () => {
     const fileName = join(mockFolder, 'thing.ts')
     const node10 = ts.ModuleResolutionKind.Node10 ?? ts.ModuleResolutionKind.NodeJs

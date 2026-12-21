@@ -1,0 +1,11 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "CommonJS",
+    "paths": {
+      "@common/*": ["./src/common/*"]
+    }
+  },
+  "include": ["src", "__tests__"],
+  "references": [{ "path": "./bar" }]
+}
