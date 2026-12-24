@@ -1838,6 +1838,110 @@ describe('TsCompiler', () => {
     )
   })
 
+  describe('compiled test files', () => {
+    const projectDir = realpathSync.native(mkdtempSync(join(tmpdir(), 'ts-jest-test-files-')))
+    const moduleFile = join(projectDir, 'released.ts')
+    const testFile1 = join(projectDir, 'released-1.spec.ts')
+    const testFile2 = join(projectDir, 'released-2.spec.ts')
+    const compileOptions = { depGraphs: new Map<string, DepGraphInfo>(), supportsStaticESM: false, watchMode: false }
+
+    afterAll(() => {
+      rmSync(projectDir, { recursive: true, force: true })
+    })
+
+    const setup = (files: Record<string, string>) => {
+      Object.entries(files).forEach(([fileName, content]) => writeFileSync(fileName, content))
+      const jestCacheFS = new Map(Object.entries(files))
+      const compiler = makeCompiler(
+        { tsJestConfig: { tsconfig: { module: 'CommonJS', types: [], lib: ['ES2015'] } } },
+        jestCacheFS,
+      )
+      // like a tsconfig which includes the test files
+      // @ts-expect-error testing purpose
+      compiler._parsedTsConfig.fileNames = Object.keys(files)
+
+      return {
+        compile: (fileName: string, content = files[fileName]) => {
+          jestCacheFS.set(fileName, content)
+
+          return compiler.getCompiledOutput(content, fileName, compileOptions)
+        },
+        filesInProgram: () => {
+          // @ts-expect-error testing purpose
+          const program = compiler._languageService?.getProgram()
+
+          return Object.keys(files).filter((fileName) => !!program?.getSourceFile(fileName))
+        },
+      }
+    }
+
+    test('should not stay in the program after another test file is compiled', () => {
+      const { compile, filesInProgram } = setup({
+        [moduleFile]: 'export const foo = 1',
+        [testFile1]: `import { foo } from './released'; export const a: number = foo`,
+        [testFile2]: `export const b = 1`,
+      })
+
+      compile(testFile1)
+      compile(moduleFile)
+
+      expect(filesInProgram()).toEqual([moduleFile, testFile1])
+
+      compile(testFile2)
+
+      expect(filesInProgram()).toEqual([moduleFile, testFile2])
+    })
+
+    test('should be type checked again when compiled again', () => {
+      const { compile, filesInProgram } = setup({
+        [testFile1]: 'export const a: number = 1',
+        [testFile2]: 'export const b: number = 1',
+      })
+      const firstOutput = compile(testFile1).code
+      compile(testFile2)
+
+      expect(compile(testFile1).code).toEqual(firstOutput)
+      expect(filesInProgram()).toEqual([testFile1])
+
+      compile(testFile2)
+
+      expect(() => compile(testFile1, `export const a: number = 'a'`)).toThrow('TS2322')
+    })
+
+    test('should be loaded again when another file imports it', () => {
+      const { compile, filesInProgram } = setup({
+        [testFile1]: 'export const a = 1',
+        [testFile2]: 'export const b = 1',
+        [moduleFile]: `import { a } from './released-1.spec'; export const foo: string = a`,
+      })
+      compile(testFile1)
+      compile(testFile2)
+
+      expect(() => compile(moduleFile)).toThrow('TS2322')
+      expect(filesInProgram()).toEqual([testFile1, testFile2, moduleFile])
+    })
+
+    test.each([
+      ['is not a module', 'interface Shared { foo: string }'],
+      ['has a global augmentation', 'export {}; declare global { interface Shared { foo: string } }'],
+      [
+        'has a module augmentation',
+        `import './released'; declare module './released' { interface Local { foo: string } }`,
+      ],
+    ])('should stay in the program when it %s', (_, content) => {
+      const { compile, filesInProgram } = setup({
+        [moduleFile]: 'export interface Local { bar: string }',
+        [testFile1]: content,
+        [testFile2]: 'export const b = 1',
+      })
+
+      compile(testFile1)
+      compile(testFile2)
+
+      expect(filesInProgram()).toEqual(expect.arrayContaining([testFile1, testFile2]))
+    })
+  })
+
   describe('getDiagnostics', () => {
     const fileName = join(mockFolder, 'thing.ts')
     const fileName1 = join(mockFolder, 'thing1.ts')
