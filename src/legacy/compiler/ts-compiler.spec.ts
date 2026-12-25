@@ -1843,17 +1843,19 @@ describe('TsCompiler', () => {
     const moduleFile = join(projectDir, 'released.ts')
     const testFile1 = join(projectDir, 'released-1.spec.ts')
     const testFile2 = join(projectDir, 'released-2.spec.ts')
+    const testFile3 = join(projectDir, 'released-3.spec.ts')
+    const jsTestFile = join(projectDir, 'released-js.spec.js')
     const compileOptions = { depGraphs: new Map<string, DepGraphInfo>(), supportsStaticESM: false, watchMode: false }
 
     afterAll(() => {
       rmSync(projectDir, { recursive: true, force: true })
     })
 
-    const setup = (files: Record<string, string>) => {
+    const setup = (files: Record<string, string>, tsconfig: TsConfigJson.CompilerOptions = {}) => {
       Object.entries(files).forEach(([fileName, content]) => writeFileSync(fileName, content))
       const jestCacheFS = new Map(Object.entries(files))
       const compiler = makeCompiler(
-        { tsJestConfig: { tsconfig: { module: 'CommonJS', types: [], lib: ['ES2015'] } } },
+        { tsJestConfig: { tsconfig: { module: 'CommonJS', types: [], lib: ['ES2015'], ...tsconfig } } },
         jestCacheFS,
       )
       // like a tsconfig which includes the test files
@@ -1919,6 +1921,53 @@ describe('TsCompiler', () => {
 
       expect(() => compile(moduleFile)).toThrow('TS2322')
       expect(filesInProgram()).toEqual([testFile1, testFile2, moduleFile])
+    })
+
+    test('should stay in the program when it was imported before its first compile', () => {
+      const { compile, filesInProgram } = setup({
+        [testFile1]: 'export interface Opts { a: number }; export const a = 1',
+        [testFile2]: `export {}; declare module './released-1.spec' { interface Opts { b: number } }`,
+        [testFile3]: `import { a, Opts } from './released-1.spec'; export const c: Opts = { a }`,
+      })
+
+      compile(testFile3)
+      compile(testFile1)
+
+      expect(() => compile(testFile2)).not.toThrow()
+      expect(filesInProgram()).toEqual([testFile1, testFile2])
+    })
+
+    test('should stay in the program when it is imported after it was released', () => {
+      const { compile, filesInProgram } = setup({
+        [testFile1]: 'export const a = 1',
+        [testFile2]: 'export const b = 1',
+        [testFile3]: `import { a } from './released-1.spec'; export const c: number = a`,
+      })
+
+      compile(testFile1)
+      compile(testFile2)
+
+      expect(filesInProgram()).toEqual([testFile2])
+
+      compile(testFile3)
+      compile(testFile2)
+
+      expect(filesInProgram()).toEqual([testFile1, testFile2])
+    })
+
+    test('should stay in the program when it is a JavaScript module which assigns globals', () => {
+      const { compile, filesInProgram } = setup(
+        {
+          [jsTestFile]: 'export {}; global.MyNs = {}; MyNs.foo = function () { return 1 }',
+          [testFile1]: 'export const a: number = MyNs.foo()',
+        },
+        { allowJs: true, outDir: join(projectDir, 'out') },
+      )
+
+      compile(jsTestFile)
+
+      expect(() => compile(testFile1)).not.toThrow()
+      expect(filesInProgram()).toEqual([jsTestFile, testFile1])
     })
 
     test.each([
