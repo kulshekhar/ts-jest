@@ -71,6 +71,18 @@ export class TsCompiler implements TsCompilerInstance {
    */
   private readonly _fileVersionCache: Map<string, number> | undefined
   /**
+   * Test files which are already compiled and no longer need to be root files of the `Program`
+   *
+   * @internal
+   */
+  private readonly _releasedTestFileNames = new Set<string>()
+  /**
+   * The test file to release when another one is compiled
+   *
+   * @internal
+   */
+  private _currentTestFileName: string | undefined
+  /**
    * @internal
    */
   private readonly _cachedReadFile: LanguageServiceHost['readFile'] | undefined
@@ -555,8 +567,9 @@ export class TsCompiler implements TsCompilerInstance {
     const serviceHost: LanguageServiceHost = {
       useCaseSensitiveFileNames: () => this._ts.sys.useCaseSensitiveFileNames,
       getProjectVersion: () => String(this._projectVersion),
-      // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-      getScriptFileNames: () => [...this._fileVersionCache!.keys()],
+      getScriptFileNames: () =>
+        // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+        [...this._fileVersionCache!.keys()].filter((fileName) => !this._releasedTestFileNames.has(fileName)),
       getScriptVersion: (fileName: string) => {
         const normalizedFileName = normalize(fileName)
         // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
@@ -573,6 +586,8 @@ export class TsCompiler implements TsCompilerInstance {
       getScriptSnapshot: (fileName: string) => {
         const normalizedFileName = normalize(fileName)
         const hit = this._isFileInCache(normalizedFileName)
+        // A released test file is only read again when another file imports it, so it is a shared file from now on
+        this._releasedTestFileNames.delete(normalizedFileName)
 
         this._logger.trace({ normalizedFileName, cacheHit: hit }, 'getScriptSnapshot():', 'cache', hit ? 'hit' : 'miss')
 
@@ -742,12 +757,62 @@ export class TsCompiler implements TsCompilerInstance {
   }
 
   /**
+   * Jest runs each test file once, so keeping every compiled test file in the `Program` makes memory usage grow with
+   * the number of test files. Release the previous test file when moving on to another one. Its content and version stay
+   * cached, so it can become a root file again or be loaded through an import.
+   *
+   * A file which was loaded through an import, e.g. a helper in `__tests__`, is shared with other files, so it stays in
+   * the `Program` like any other source file.
+   *
+   * @returns `true` when a released test file becomes a root file again, which requires a new `Program`
+   *
+   * @internal
+   */
+  private _trackTestFile(fileName: string): boolean {
+    if (fileName === this._currentTestFileName || !this.configSet.isTestFile(fileName)) return false
+
+    if (this._currentTestFileName) {
+      const sourceFile = this._languageService?.getProgram()?.getSourceFile(this._currentTestFileName)
+      if (sourceFile && !this._hasGlobalDeclarations(sourceFile)) {
+        this._releasedTestFileNames.add(this._currentTestFileName)
+      }
+    }
+    const isReleased = this._releasedTestFileNames.delete(fileName)
+    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+    const isShared = !isReleased && this._fileVersionCache!.has(fileName)
+    this._currentTestFileName = isShared ? undefined : fileName
+
+    return isReleased
+  }
+
+  /**
+   * Whether other files can see declarations of this file without importing it
+   *
+   * @internal
+   */
+  private _hasGlobalDeclarations(sourceFile: SourceFile): boolean {
+    // Globals inferred from assignments in a JavaScript file, e.g. `global.Foo = {}; Foo.bar = 1`
+    const { jsGlobalAugmentations } = sourceFile as SourceFile & { jsGlobalAugmentations?: ts.SymbolTable }
+
+    return (
+      !this._ts.isExternalModule(sourceFile) ||
+      !!jsGlobalAugmentations?.size ||
+      // `declare global {}` or `declare module 'foo' {}`
+      sourceFile.statements.some(
+        (statement) =>
+          this._ts.isModuleDeclaration(statement) &&
+          (this._ts.isStringLiteral(statement.name) || statement.name.text === 'global'),
+      )
+    )
+  }
+
+  /**
    * @internal
    */
   private _updateMemoryCache(contents: string, fileName: string, isModuleKindTheSame = true): void {
     this._logger.debug({ fileName }, 'updateMemoryCache: update memory cache for language service')
 
-    let shouldIncrementProjectVersion = false
+    let shouldIncrementProjectVersion = this._trackTestFile(fileName)
     const hit = this._isFileInCache(fileName)
     if (!hit) {
       // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
