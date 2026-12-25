@@ -95,6 +95,8 @@ export default config
 
 **some-module** and **another-module** will be transformed.
 
+If `babel-jest` transforms these files, put your Babel config in `babel.config.json` (or `babel.config.js`) instead of `.babelrc`. Babel doesn't apply a project's `.babelrc` to files in `node_modules`, see the [Babel docs](https://babeljs.io/docs/config-files#project-wide-configuration).
+
 For more information see [here](https://stackoverflow.com/questions/63389757/jest-unit-test-syntaxerror-cannot-use-import-statement-outside-a-module) and [here](https://stackoverflow.com/questions/52035066/how-to-write-jest-transformignorepatterns).
 
 ## Tests gets stuck when importing a dependency
