@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   identify_release_type:
-    if: github.event.workflow_run.conclusion == 'success' && startsWith(github.event.workflow_run.head_commit.message, 'chore(release)')
+    if: github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success' && startsWith(github.event.workflow_run.head_commit.message, 'chore(release)')
     permissions:
       contents: read
     runs-on: ubuntu-latest
