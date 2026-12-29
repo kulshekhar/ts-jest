@@ -63,6 +63,9 @@ export default jestConfig
 With extra options as 2nd argument:
 
 - `prefix`: append prefix to each of mapped config in the result
+- `configDir`: replace a leading `${configDir}` in a TypeScript 5.5+ path target with the directory of the consuming
+  `tsconfig.json`. For example, with `{ configDir: '<rootDir>', prefix: '<rootDir>/../..' }`, `${configDir}/prisma/*`
+  resolves under the current package and `shared/*` resolves under the monorepo root. Omit `configDir` to keep the template literal.
 - `useESM`: when using `type: module` in `package.json`, TypeScript enforces users to have explicit `js` extension when importing
   a `ts` file. This option is to help `pathsToModuleNameMapper` to create a config to suit with this scenario.
 

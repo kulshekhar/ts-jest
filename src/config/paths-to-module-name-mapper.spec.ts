@@ -70,6 +70,33 @@ describe('pathsToModuleNameMapper', () => {
     expect(pathsToModuleNameMapper(tsconfigMap, { prefix })).toMatchSnapshot(prefix)
   })
 
+  test('should resolve ${configDir} against the consuming project independently of the shared prefix', () => {
+    const paths = {
+      root: ['${configDir}'],
+      settings: ['${configDir}/settings.ts'],
+      '@db/*': ['${configDir}/prisma/*', './shared/*'],
+      literal: ['src/${configDir}/file'],
+    }
+
+    expect(
+      pathsToModuleNameMapper(paths, { prefix: '<rootDir>/../..', configDir: '<rootDir>/', useESM: true }),
+    ).toEqual({
+      '^root$': '<rootDir>/',
+      '^settings$': '<rootDir>/settings.ts',
+      '^@db/(.*)\\.js$': ['<rootDir>/prisma/$1', '<rootDir>/../../shared/$1'],
+      '^@db/(.*)$': ['<rootDir>/prisma/$1', '<rootDir>/../../shared/$1'],
+      '^literal$': '<rootDir>/../../src/${configDir}/file',
+      '^(\\.{1,2}/.*)\\.js$': '$1',
+    })
+  })
+
+  test('should preserve the template unless configDir is provided', () => {
+    const paths = { db: ['${configDir}/prisma'] }
+
+    expect(pathsToModuleNameMapper(paths)).toEqual({ '^db$': '${configDir}/prisma' })
+    expect(pathsToModuleNameMapper(paths, { configDir: '/repo/app' })).toEqual({ '^db$': '/repo/app/prisma' })
+  })
+
   test('should warn about mapping it cannot handle', () => {
     const log = logTargetMock()
     log.clear()
