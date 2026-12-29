@@ -24,7 +24,7 @@ export const pathsToModuleNameMapper = (
     const path = wildcard ? target.replace(/\*/g, '$1') : target
     // The project extending a shared config may live outside the directory used for prefix.
     if (configDir !== undefined && path.startsWith('${configDir}')) {
-      const suffix = path.slice('${configDir}'.length).replace(/^[/\\]/, '')
+      const suffix = path.slice('${configDir}'.length).replace(/\\/g, '/').replace(/^\//, '')
 
       return suffix ? withSlash(configDir) + suffix : configDir
     }

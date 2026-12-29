@@ -62,12 +62,19 @@ export default jestConfig
 
 With extra options as 2nd argument:
 
-- `prefix`: append prefix to each of mapped config in the result
+- `prefix`: prepend this directory to each target except those resolved by `configDir`.
 - `configDir`: replace a leading `${configDir}` in a TypeScript 5.5+ path target with the directory of the consuming
-  `tsconfig.json`. For example, with `{ configDir: '<rootDir>', prefix: '<rootDir>/../..' }`, `${configDir}/prisma/*`
-  resolves under the current package and `shared/*` resolves under the monorepo root. Omit `configDir` to keep the template literal.
+  `tsconfig.json`. If omitted, the template stays literal and `prefix` still applies.
 - `useESM`: when using `type: module` in `package.json`, TypeScript enforces users to have explicit `js` extension when importing
   a `ts` file. This option is to help `pathsToModuleNameMapper` to create a config to suit with this scenario.
+
+For example, suppose Jest's `<rootDir>` is `packages/app`, which contains the consuming `tsconfig.json`, and the shared
+config is at the repository root. With `{ configDir: '<rootDir>', prefix: '<rootDir>/../..' }`, `${configDir}/prisma/*`
+resolves under `packages/app/prisma` and `shared/*` resolves under the repository's `shared` directory.
+Adjust both paths if Jest's root or the package depth differs.
+
+When mixing these roots with a shared `prefix`, pass the raw `paths` map from the shared config. If TypeScript has
+already expanded a template to an absolute path, the helper will prepend `prefix` to that path too.
 
 #### If using `globalSetup` or `globalTeardown`
 

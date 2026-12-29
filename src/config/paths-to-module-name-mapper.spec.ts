@@ -90,6 +90,18 @@ describe('pathsToModuleNameMapper', () => {
     })
   })
 
+  test('should normalize backslashes throughout ${configDir} targets', () => {
+    const paths = {
+      settings: ['${configDir}\\prisma\\settings.js'],
+      '@db/*': ['${configDir}\\prisma\\*', './shared/*'],
+    }
+
+    expect(pathsToModuleNameMapper(paths, { prefix: '<rootDir>/../..', configDir: '<rootDir>' })).toEqual({
+      '^settings$': '<rootDir>/prisma/settings.js',
+      '^@db/(.*)$': ['<rootDir>/prisma/$1', '<rootDir>/../../shared/$1'],
+    })
+  })
+
   test('should preserve the template unless configDir is provided', () => {
     const paths = { db: ['${configDir}/prisma'] }
 
