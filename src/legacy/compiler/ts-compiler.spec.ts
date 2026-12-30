@@ -734,6 +734,35 @@ describe('TsCompiler', () => {
         )
       })
 
+      test('should not warn about overriding module when a js file is skipped with allowJs false', () => {
+        logTarget.clear()
+        // @ts-expect-error testing purpose
+        TsCompiler._warnedCompilerOptionOverrides.clear()
+        const configSet = createConfigSet({
+          tsJestConfig: {
+            ...baseTsJestConfig,
+            tsconfig: {
+              allowJs: false,
+              module: 'ESNext',
+            } as TsConfigJson,
+          },
+        })
+        const compiler = new TsCompiler(configSet, new Map())
+
+        expect(
+          compiler.getCompiledOutput('export const value = 1', 'foo.js', {
+            supportsStaticESM: false,
+            depGraphs: new Map(),
+            watchMode: false,
+          }),
+        ).toEqual({
+          code: 'export const value = 1',
+        })
+        expect(logTarget.filteredLines(LogLevels.warn).join('\n')).not.toEqual(
+          expect.stringContaining('compilerOptions.module'),
+        )
+      })
+
       test('should return the original js content for js file with allowJs false and show warning log', () => {
         const configSet = createConfigSet({
           tsJestConfig: {

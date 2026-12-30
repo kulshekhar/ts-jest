@@ -39,14 +39,25 @@ import type { ConfigSet } from '../config/config-set'
 
 import { updateOutput } from './compiler-utils'
 
-const MODULE_KIND_NAMES: ReadonlyMap<number, string> = new Map(
-  (Object.keys(ts.ModuleKind) as Array<keyof typeof ts.ModuleKind>)
-    .filter((name) => Number.isNaN(Number(name)))
-    .map((name) => [ts.ModuleKind[name] as number, name]),
-)
+const moduleKindNamesCache = new WeakMap<TTypeScript, ReadonlyMap<number, string>>()
 
-const moduleKindName = (kind: ts.ModuleKind | undefined): string =>
-  kind === undefined ? 'unset' : MODULE_KIND_NAMES.get(kind) ?? String(kind)
+const moduleKindName = (tsInstance: TTypeScript, kind: ts.ModuleKind | undefined): string => {
+  if (kind === undefined) {
+    return 'unset'
+  }
+  let names = moduleKindNamesCache.get(tsInstance)
+  if (!names) {
+    const moduleKind = tsInstance.ModuleKind
+    names = new Map(
+      (Object.keys(moduleKind) as Array<keyof typeof moduleKind>)
+        .filter((name) => Number.isNaN(Number(name)))
+        .map((name) => [moduleKind[name] as number, name]),
+    )
+    moduleKindNamesCache.set(tsInstance, names)
+  }
+
+  return names.get(kind) ?? String(kind)
+}
 
 const assertCompilerOptionsWithJestTransformMode = (
   compilerOptions: ts.CompilerOptions,
@@ -402,10 +413,17 @@ export class TsCompiler implements TsCompilerInstance {
     this._compilerOptions = this.fixupCompilerOptionsForModuleKind(this._initialCompilerOptions, isEsmMode)
     const moduleKind = this._initialCompilerOptions.module
     const currentModuleKind = this._compilerOptions.module
+    const isSkippedJsFile =
+      Boolean(this._languageService) && JS_JSX_REGEX.test(fileName) && !this._compilerOptions.allowJs
     const usesFixedUpCompilerOptions =
-      Boolean(this._languageService) || !isModernNodeModuleKind(this._initialCompilerOptions.module)
+      !isSkippedJsFile &&
+      (Boolean(this._languageService) || !isModernNodeModuleKind(this._initialCompilerOptions.module))
     if (usesFixedUpCompilerOptions) {
-      this.warnWhenCompilerOptionOverridden('module', moduleKindName(moduleKind), moduleKindName(currentModuleKind))
+      this.warnWhenCompilerOptionOverridden(
+        'module',
+        moduleKindName(this._ts, moduleKind),
+        moduleKindName(this._ts, currentModuleKind),
+      )
     }
     // Without this, a Program rebuilt for one compile's module kind would be
     // reused on the next compile when that compile expects a different kind.
