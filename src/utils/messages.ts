@@ -23,6 +23,7 @@ export const enum Errors {
   MissingTransformerName = 'The AST transformer {{file}} must have an `export const name = <your_transformer_name>`',
   MissingTransformerVersion = 'The AST transformer {{file}} must have an `export const version = <your_transformer_version>`',
   InvalidModuleKindForEsm = 'The current compiler option "module" value is not suitable for Jest ESM mode. Please either use ES module kinds or Node16/NodeNext module kinds with "type: module" in package.json',
+  OverriddenCompilerOption = 'ts-jest changed "compilerOptions.{{option}}" from "{{from}}" in tsconfig.json to "{{to}}" so the code Jest runs can load. See https://kulshekhar.github.io/ts-jest/docs/getting-started/options/useESM',
 }
 
 /**

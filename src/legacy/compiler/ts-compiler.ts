@@ -39,6 +39,15 @@ import type { ConfigSet } from '../config/config-set'
 
 import { updateOutput } from './compiler-utils'
 
+const MODULE_KIND_NAMES: ReadonlyMap<number, string> = new Map(
+  (Object.keys(ts.ModuleKind) as Array<keyof typeof ts.ModuleKind>)
+    .filter((name) => Number.isNaN(Number(name)))
+    .map((name) => [ts.ModuleKind[name] as number, name]),
+)
+
+const moduleKindName = (kind: ts.ModuleKind | undefined): string =>
+  kind === undefined ? 'unset' : MODULE_KIND_NAMES.get(kind) ?? String(kind)
+
 const assertCompilerOptionsWithJestTransformMode = (
   compilerOptions: ts.CompilerOptions,
   isEsmMode: boolean,
@@ -76,6 +85,12 @@ export class TsCompiler implements TsCompilerInstance {
    * @internal
    */
   private readonly _releasedTestFileNames = new Set<string>()
+  /**
+   * One warning per overridden tsconfig value, so a suite does not repeat it for every file.
+   *
+   * @internal
+   */
+  private readonly _warnedCompilerOptionOverrides = new Set<string>()
   /**
    * The test file to release when another one is compiled
    *
@@ -365,11 +380,28 @@ export class TsCompiler implements TsCompilerInstance {
     return supportsCustomConditions ? userCustomConditions : undefined
   }
 
+  /**
+   * ts-jest replaces some tsconfig values so Jest can load the result, for
+   * example `module: NodeNext` becomes `CommonJS` unless ESM mode is on.
+   * Say so once, with the docs link, instead of changing the file quietly.
+   *
+   * @internal
+   */
+  private warnWhenCompilerOptionOverridden(option: string, from: string, to: string): void {
+    if (from === to || this._warnedCompilerOptionOverrides.has(option)) {
+      return
+    }
+
+    this._warnedCompilerOptionOverrides.add(option)
+    this._logger.warn(interpolate(Errors.OverriddenCompilerOption, { option, from, to }))
+  }
+
   getCompiledOutput(fileContent: string, fileName: string, options: TsJestCompileOptions): CompiledOutput {
     const isEsmMode = this.configSet.useESM && options.supportsStaticESM
     this._compilerOptions = this.fixupCompilerOptionsForModuleKind(this._initialCompilerOptions, isEsmMode)
     const moduleKind = this._initialCompilerOptions.module
     const currentModuleKind = this._compilerOptions.module
+    this.warnWhenCompilerOptionOverridden('module', moduleKindName(moduleKind), moduleKindName(currentModuleKind))
     // Without this, a Program rebuilt for one compile's module kind would be
     // reused on the next compile when that compile expects a different kind.
     const moduleKindChangedSinceLastCompile =

@@ -649,6 +649,52 @@ describe('TsCompiler', () => {
       const jsOutput = 'var bar = 1'
       const sourceMap = '{}'
 
+      test('should warn once when ts-jest overrides the tsconfig module setting', () => {
+        const configSet = createConfigSet({
+          tsJestConfig: {
+            ...baseTsJestConfig,
+            tsconfig: { module: 'ESNext' } as TsConfigJson,
+          },
+        })
+        const compiler = new TsCompiler(configSet, new Map())
+        const compileOptions = { supportsStaticESM: false, depGraphs: new Map(), watchMode: false }
+        const warning = interpolate(Errors.OverriddenCompilerOption, {
+          option: 'module',
+          from: 'ESNext',
+          to: 'CommonJS',
+        })
+
+        compiler.getCompiledOutput('const first = 1', fileName, compileOptions)
+        compiler.getCompiledOutput('const second = 2', fileName, compileOptions)
+
+        const lines = logTarget.filteredLines(LogLevels.warn).filter((line) => line.includes(warning))
+        expect(lines).toHaveLength(1)
+        expect(lines[0]).toEqual(
+          expect.stringContaining('https://kulshekhar.github.io/ts-jest/docs/getting-started/options/useESM'),
+        )
+      })
+
+      test('should not warn when the tsconfig module setting is already CommonJS', () => {
+        logTarget.clear()
+        const configSet = createConfigSet({
+          tsJestConfig: {
+            ...baseTsJestConfig,
+            tsconfig: { module: 'CommonJS' } as TsConfigJson,
+          },
+        })
+        const compiler = new TsCompiler(configSet, new Map())
+
+        compiler.getCompiledOutput('const same = 1', fileName, {
+          supportsStaticESM: false,
+          depGraphs: new Map(),
+          watchMode: false,
+        })
+
+        expect(logTarget.filteredLines(LogLevels.warn).join('\n')).not.toEqual(
+          expect.stringContaining('compilerOptions.module'),
+        )
+      })
+
       test('should return the original js content for js file with allowJs false and show warning log', () => {
         const configSet = createConfigSet({
           tsJestConfig: {
