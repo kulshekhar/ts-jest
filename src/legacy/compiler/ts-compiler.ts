@@ -86,11 +86,12 @@ export class TsCompiler implements TsCompilerInstance {
    */
   private readonly _releasedTestFileNames = new Set<string>()
   /**
-   * One warning per overridden tsconfig value, so a suite does not repeat it for every file.
+   * One warning per overridden tsconfig value per process, so separate compiler
+   * instances and repeated compilations do not repeat it for every file.
    *
    * @internal
    */
-  private readonly _warnedCompilerOptionOverrides = new Set<string>()
+  private static readonly _warnedCompilerOptionOverrides = new Set<string>()
   /**
    * The test file to release when another one is compiled
    *
@@ -388,11 +389,11 @@ export class TsCompiler implements TsCompilerInstance {
    * @internal
    */
   private warnWhenCompilerOptionOverridden(option: string, from: string, to: string): void {
-    if (from === to || this._warnedCompilerOptionOverrides.has(option)) {
+    if (from === to || TsCompiler._warnedCompilerOptionOverrides.has(option)) {
       return
     }
 
-    this._warnedCompilerOptionOverrides.add(option)
+    TsCompiler._warnedCompilerOptionOverrides.add(option)
     this._logger.warn(interpolate(Errors.OverriddenCompilerOption, { option, from, to }))
   }
 
@@ -401,7 +402,11 @@ export class TsCompiler implements TsCompilerInstance {
     this._compilerOptions = this.fixupCompilerOptionsForModuleKind(this._initialCompilerOptions, isEsmMode)
     const moduleKind = this._initialCompilerOptions.module
     const currentModuleKind = this._compilerOptions.module
-    this.warnWhenCompilerOptionOverridden('module', moduleKindName(moduleKind), moduleKindName(currentModuleKind))
+    const usesFixedUpCompilerOptions =
+      Boolean(this._languageService) || !isModernNodeModuleKind(this._initialCompilerOptions.module)
+    if (usesFixedUpCompilerOptions) {
+      this.warnWhenCompilerOptionOverridden('module', moduleKindName(moduleKind), moduleKindName(currentModuleKind))
+    }
     // Without this, a Program rebuilt for one compile's module kind would be
     // reused on the next compile when that compile expects a different kind.
     const moduleKindChangedSinceLastCompile =

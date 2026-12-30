@@ -641,6 +641,37 @@ describe('TsCompiler', () => {
 
         expect(mockTsTranspileModule).toHaveBeenCalled()
       })
+
+      it('should not warn about overriding module when tsTranspileModule keeps initial NodeNext options', () => {
+        logTarget.clear()
+        // @ts-expect-error testing purpose
+        TsCompiler._warnedCompilerOptionOverrides.clear()
+        const compiler = makeCompiler({
+          tsJestConfig: {
+            ...baseTsJestConfig,
+            useESM: true,
+            tsconfig: {
+              isolatedModules: true,
+              module: 'NodeNext',
+              moduleResolution: 'NodeNext',
+            },
+          },
+        })
+        mockTsTranspileModule.mockReturnValueOnce({
+          outputText: '',
+        })
+
+        compiler.getCompiledOutput(fileContent, join(mockFolder, 'thing.mts'), {
+          depGraphs: new Map(),
+          supportsStaticESM: true,
+          watchMode: false,
+        })
+
+        expect(mockTsTranspileModule).toHaveBeenCalled()
+        expect(logTarget.filteredLines(LogLevels.warn).join('\n')).not.toEqual(
+          expect.stringContaining('compilerOptions.module'),
+        )
+      })
     })
 
     describe('isolatedModules false', () => {
@@ -649,14 +680,18 @@ describe('TsCompiler', () => {
       const jsOutput = 'var bar = 1'
       const sourceMap = '{}'
 
-      test('should warn once when ts-jest overrides the tsconfig module setting', () => {
+      test('should warn once per process when ts-jest overrides the tsconfig module setting', () => {
+        logTarget.clear()
+        // @ts-expect-error testing purpose
+        TsCompiler._warnedCompilerOptionOverrides.clear()
         const configSet = createConfigSet({
           tsJestConfig: {
             ...baseTsJestConfig,
             tsconfig: { module: 'ESNext' } as TsConfigJson,
           },
         })
-        const compiler = new TsCompiler(configSet, new Map())
+        const firstCompiler = new TsCompiler(configSet, new Map())
+        const secondCompiler = new TsCompiler(configSet, new Map())
         const compileOptions = { supportsStaticESM: false, depGraphs: new Map(), watchMode: false }
         const warning = interpolate(Errors.OverriddenCompilerOption, {
           option: 'module',
@@ -664,8 +699,10 @@ describe('TsCompiler', () => {
           to: 'CommonJS',
         })
 
-        compiler.getCompiledOutput('const first = 1', fileName, compileOptions)
-        compiler.getCompiledOutput('const second = 2', fileName, compileOptions)
+        firstCompiler.getCompiledOutput('const first = 1', fileName, compileOptions)
+        firstCompiler.getCompiledOutput('const second = 2', fileName, compileOptions)
+        secondCompiler.getCompiledOutput('const third = 3', fileName, compileOptions)
+        secondCompiler.getCompiledOutput('const fourth = 4', fileName, compileOptions)
 
         const lines = logTarget.filteredLines(LogLevels.warn).filter((line) => line.includes(warning))
         expect(lines).toHaveLength(1)
@@ -676,6 +713,8 @@ describe('TsCompiler', () => {
 
       test('should not warn when the tsconfig module setting is already CommonJS', () => {
         logTarget.clear()
+        // @ts-expect-error testing purpose
+        TsCompiler._warnedCompilerOptionOverrides.clear()
         const configSet = createConfigSet({
           tsJestConfig: {
             ...baseTsJestConfig,
