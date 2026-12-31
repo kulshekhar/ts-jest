@@ -1,3 +1,4 @@
+import { validateTsJestOptions } from './legacy/config/validate-options'
 import { TsJestTransformer } from './legacy/ts-jest-transformer'
 import type { TsJestTransformerOptions } from './types'
 
@@ -13,6 +14,8 @@ export * from './types'
 
 export default {
   createTransformer(tsJestConfig?: TsJestTransformerOptions) {
+    validateTsJestOptions(tsJestConfig)
+
     return new TsJestTransformer(tsJestConfig)
   },
 }
