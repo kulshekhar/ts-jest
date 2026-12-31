@@ -16,9 +16,22 @@ const logger = rootLogger.child({ [LogContexts.namespace]: 'path-mapper' })
 
 export const pathsToModuleNameMapper = (
   mapping: TsPathMapping,
-  { prefix = '', useESM = false }: { prefix?: string; useESM?: boolean } = {},
+  { prefix = '', useESM = false, configDir }: { prefix?: string; useESM?: boolean; configDir?: string } = {},
 ): JestPathMapping => {
   const jestMap: JestPathMapping = {}
+  const withSlash = (dir: string) => (dir && !dir.endsWith('/') ? `${dir}/` : dir)
+  const resolveTarget = (target: string, wildcard: boolean): string => {
+    const path = wildcard ? target.replace(/\*/g, '$1') : target
+    // The project extending a shared config may live outside the directory used for prefix.
+    if (configDir !== undefined && path.startsWith('${configDir}')) {
+      const suffix = path.slice('${configDir}'.length).replace(/\\/g, '/').replace(/^\//, '')
+
+      return suffix ? withSlash(configDir) + suffix : configDir
+    }
+
+    return withSlash(prefix) + (wildcard && prefix && path.startsWith('./') ? path.slice(2) : path)
+  }
+
   for (const fromPath of Object.keys(mapping)) {
     const toPaths = mapping[fromPath]
     // check that we have only one target path
@@ -31,21 +44,11 @@ export const pathsToModuleNameMapper = (
     // split with '*'
     const segments = fromPath.split(/\*/g)
     if (segments.length === 1) {
-      const paths = toPaths.map((target) => {
-        const enrichedPrefix = prefix !== '' && !prefix.endsWith('/') ? `${prefix}/` : prefix
-
-        return `${enrichedPrefix}${target}`
-      })
+      const paths = toPaths.map((target) => resolveTarget(target, false))
       const cjsPattern = `^${escapeRegex(fromPath)}$`
       jestMap[cjsPattern] = paths.length === 1 ? paths[0] : paths
     } else if (segments.length === 2) {
-      const paths = toPaths.map((target) => {
-        const enrichedTarget =
-          target.startsWith('./') && prefix !== '' ? target.substring(target.indexOf('/') + 1) : target
-        const enrichedPrefix = prefix !== '' && !prefix.endsWith('/') ? `${prefix}/` : prefix
-
-        return `${enrichedPrefix}${enrichedTarget.replace(/\*/g, '$1')}`
-      })
+      const paths = toPaths.map((target) => resolveTarget(target, true))
       if (useESM) {
         const esmPattern = `^${escapeRegex(segments[0])}(.*)${escapeRegex(segments[1])}\\.js$`
         jestMap[esmPattern] = paths.length === 1 ? paths[0] : paths
