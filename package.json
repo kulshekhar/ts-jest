@@ -130,7 +130,7 @@
     "lint-staged": "^15.5.2",
     "memfs": "^4.80.1",
     "prettier": "^2.8.8",
-    "rimraf": "^6.1.5",
+    "rimraf": "^6.1.6",
     "ts-node": "^10.9.2",
     "typescript": "~5.9.3",
     "typescript-eslint": "^8.75.0"
