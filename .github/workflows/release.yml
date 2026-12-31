@@ -96,15 +96,15 @@ jobs:
           echo "package_name=$PACKAGE_NAME" >> "$GITHUB_OUTPUT"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
-          if npm view "$PACKAGE_NAME@$VERSION" version > /dev/null 2>npm-view.err; then
+          if npm view "$PACKAGE_NAME@$VERSION" version > /dev/null 2>"$RUNNER_TEMP/npm-view.err"; then
             echo "already_published=true" >> "$GITHUB_OUTPUT"
             echo "$PACKAGE_NAME@$VERSION already published"
-          elif grep -q 'E404' npm-view.err; then
+          elif grep -q 'E404' "$RUNNER_TEMP/npm-view.err"; then
             echo "already_published=false" >> "$GITHUB_OUTPUT"
             echo "$PACKAGE_NAME@$VERSION not yet published"
           else
             echo "npm view failed with a non-E404 error:" >&2
-            cat npm-view.err >&2
+            cat "$RUNNER_TEMP/npm-view.err" >&2
             exit 1
           fi
 
