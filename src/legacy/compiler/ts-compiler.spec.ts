@@ -44,6 +44,12 @@ const baseTsJestConfig: TsJestTransformerOptions = {
 const logTarget = logTargetMock()
 
 describe('TsCompiler', () => {
+  afterEach(() => {
+    // Release the files parsed for the compilers of the test
+    // @ts-expect-error testing purpose
+    TsCompiler._declarationFileRegistries.clear()
+  })
+
   describe('getResolvedModules', () => {
     const fileName = join(mockFolder, 'thing.ts')
 
@@ -1988,6 +1994,98 @@ describe('TsCompiler', () => {
       compile(testFile2)
 
       expect(filesInProgram()).toEqual(expect.arrayContaining([testFile1, testFile2]))
+    })
+  })
+
+  describe('declaration files shared between compilers', () => {
+    const projectDir = realpathSync.native(mkdtempSync(join(tmpdir(), 'ts-jest-shared-files-')))
+    const libFile = join(ts.getDefaultLibFilePath({}), '..', 'lib.es5.d.ts')
+    const declarationFile = join(projectDir, 'types.d.ts')
+    const sourceFile = join(projectDir, 'source.ts')
+    const usageFile = join(projectDir, 'usage.ts')
+    const files = {
+      [declarationFile]: 'export type Foo = number',
+      [sourceFile]: 'export class Service { private foo = 1 }',
+      [usageFile]: `import type { Foo } from './types'; import { Service } from './source';
+        export const foo: Foo = 1; export const bar = new Service()['foo']`,
+    }
+    const compileOptions = { depGraphs: new Map<string, DepGraphInfo>(), supportsStaticESM: false, watchMode: false }
+
+    afterAll(() => {
+      rmSync(projectDir, { recursive: true, force: true })
+    })
+
+    const setup = ({
+      overrides = {},
+      tsconfig = {},
+      tsModule = ts,
+    }: {
+      overrides?: Record<string, string>
+      tsconfig?: TsConfigJson.CompilerOptions
+      tsModule?: typeof ts
+    } = {}) => {
+      const projectFiles: Record<string, string> = { ...files, ...overrides }
+      Object.entries(projectFiles).forEach(([fileName, content]) => writeFileSync(fileName, content))
+      const compiler = new TsCompiler(
+        createConfigSet({
+          tsJestConfig: { tsconfig: { module: 'CommonJS', types: [], lib: ['ES2015'], ...tsconfig } },
+          compilerModule: tsModule,
+        }),
+        new Map(Object.entries(projectFiles)),
+      )
+
+      return {
+        compile: (fileName: string, content = projectFiles[fileName]) =>
+          compiler.getCompiledOutput(content, fileName, compileOptions),
+        getSourceFile: (fileName: string) => {
+          // @ts-expect-error testing purpose
+          const file = compiler._languageService?.getProgram()?.getSourceFile(fileName)
+          if (!file) throw new Error(`${fileName} is not in the program`)
+
+          return file
+        },
+      }
+    }
+
+    test('should be parsed once, unlike source files', () => {
+      const project1 = setup()
+      const project2 = setup({ tsconfig: { strict: false, alwaysStrict: true, outDir: join(projectDir, 'out') } })
+
+      project1.compile(usageFile)
+      project2.compile(usageFile)
+
+      expect(project2.getSourceFile(libFile) === project1.getSourceFile(libFile)).toBe(true)
+      expect(project2.getSourceFile(declarationFile) === project1.getSourceFile(declarationFile)).toBe(true)
+      expect(project2.getSourceFile(sourceFile) === project1.getSourceFile(sourceFile)).toBe(false)
+    })
+
+    test('should be parsed for each compiler with TypeScript < 5.3', () => {
+      const tsModule = { ...ts, version: '5.2.2' } as unknown as typeof ts
+      const project1 = setup({ tsModule })
+      const project2 = setup({ tsModule })
+
+      project1.compile(usageFile)
+      project2.compile(usageFile)
+
+      expect(project2.getSourceFile(libFile) === project1.getSourceFile(libFile)).toBe(false)
+    })
+
+    test('should not hide errors of source files which are used in another project', () => {
+      const project1 = setup({ tsconfig: { noUnusedLocals: true } })
+      const project2 = setup({ tsconfig: { noUnusedLocals: true } })
+
+      expect(() => project1.compile(usageFile)).not.toThrow()
+      expect(() => project2.compile(sourceFile)).toThrow('TS6133')
+    })
+
+    test('should use the content each compiler has', () => {
+      const project1 = setup()
+      const project2 = setup({ overrides: { [declarationFile]: 'export type Foo = string' } })
+
+      expect(() => project1.compile(usageFile)).not.toThrow()
+      expect(() => project2.compile(usageFile)).toThrow('TS2322')
+      expect(() => project1.compile(usageFile, `${files[usageFile]};`)).not.toThrow()
+      expect(project1.getSourceFile(declarationFile).text).toBe(files[declarationFile])
     })
   })
 

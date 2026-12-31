@@ -8,6 +8,8 @@ import ts, {
   CustomTransformerFactory,
   CustomTransformers,
   Diagnostic,
+  DocumentRegistry,
+  DocumentRegistryBucketKey,
   EmitOutput,
   LanguageService,
   LanguageServiceHost,
@@ -35,6 +37,7 @@ import type {
 } from '../../types'
 import { rootLogger, TsJestDiagnosticCodes } from '../../utils'
 import { Errors, Helps, interpolate } from '../../utils/messages'
+import { sha1 } from '../../utils/sha1'
 import type { ConfigSet } from '../config/config-set'
 
 import { updateOutput } from './compiler-utils'
@@ -50,6 +53,13 @@ const assertCompilerOptionsWithJestTransformMode = (
 }
 
 export class TsCompiler implements TsCompilerInstance {
+  /**
+   * Jest creates a compiler for each of its `projects`. This registry lets their language services reuse the same parsed
+   * declaration files, i.e. the TypeScript libs and type packages, instead of keeping a copy for each project in memory.
+   *
+   * @internal
+   */
+  private static readonly _declarationFileRegistries = new Map<TTypeScript, DocumentRegistry>()
   protected readonly _logger: Logger
   protected readonly _ts: TTypeScript
   protected readonly _initialCompilerOptions: CompilerOptions
@@ -70,6 +80,10 @@ export class TsCompiler implements TsCompilerInstance {
    * @internal
    */
   private readonly _fileVersionCache: Map<string, number> | undefined
+  /**
+   * @internal
+   */
+  private readonly _documentVersions = new Map<string, { content: string; version: string }>()
   /**
    * Test files which are already compiled and no longer need to be root files of the `Program`
    *
@@ -581,7 +595,7 @@ export class TsCompiler implements TsCompilerInstance {
         // `createProgram` again (which is very slow). Using a `string` assertion here to avoid
         // TypeScript errors from the function signature (expects `(x: string) => string`).
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        return version === undefined ? (undefined as any as string) : String(version)
+        return version === undefined ? (undefined as any as string) : this._getDocumentVersion(normalizedFileName)
       },
       getScriptSnapshot: (fileName: string) => {
         const normalizedFileName = normalize(fileName)
@@ -639,11 +653,58 @@ export class TsCompiler implements TsCompilerInstance {
 
     this._logger.debug('created language service')
 
-    this._languageService = this._ts.createLanguageService(
-      serviceHost,
-      this._ts.createDocumentRegistry(this._ts.sys.useCaseSensitiveFileNames, this.configSet.cwd),
-    )
+    this._languageService = this._ts.createLanguageService(serviceHost, this._createDocumentRegistry())
     this.program = this._languageService.getProgram()
+  }
+
+  /**
+   * Only declaration files are shared. TypeScript keeps results of binding and checking in the parsed files, e.g. which
+   * declarations are used, and transformers can modify them, so source files must stay separate for each project.
+   *
+   * @internal
+   */
+  private _createDocumentRegistry(): DocumentRegistry {
+    const createRegistry = () => this._ts.createDocumentRegistry(this._ts.sys.useCaseSensitiveFileNames)
+    const registry = createRegistry()
+    // Before TypeScript 5.3, parsed files also keep the modules which are resolved for the project
+    const [major, minor] = this._ts.version.split('.').map(Number)
+    if (major < 5 || (major === 5 && minor < 3)) return registry
+
+    const declarationFileRegistry = TsCompiler._declarationFileRegistries.get(this._ts) ?? createRegistry()
+    TsCompiler._declarationFileRegistries.set(this._ts, declarationFileRegistry)
+    const registryOf = (fileName: string) => (/\.d\.[cm]?ts$/i.test(fileName) ? declarationFileRegistry : registry)
+
+    return {
+      ...registry,
+      acquireDocumentWithKey: (fileName, ...args) => registryOf(fileName).acquireDocumentWithKey(fileName, ...args),
+      updateDocumentWithKey: (fileName, ...args) => registryOf(fileName).updateDocumentWithKey(fileName, ...args),
+      releaseDocumentWithKey: (
+        path: ts.Path,
+        key: DocumentRegistryBucketKey,
+        scriptKind?: ts.ScriptKind,
+        impliedNodeFormat?: ResolutionMode,
+      ) =>
+        // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+        registryOf(path).releaseDocumentWithKey(path, key, scriptKind!, impliedNodeFormat),
+    }
+  }
+
+  /**
+   * Declaration files are shared with other compilers and only parsed again when their version is different, so the
+   * version must depend on the content and not on how many times this compiler has seen the file change.
+   *
+   * @internal
+   */
+  private _getDocumentVersion(fileName: string): string {
+    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+    const content = this._fileContentCache!.get(fileName) ?? ''
+    let document = this._documentVersions.get(fileName)
+    if (document?.content !== content) {
+      document = { content, version: sha1(fileName, content) }
+      this._documentVersions.set(fileName, document)
+    }
+
+    return document.version
   }
 
   /**
