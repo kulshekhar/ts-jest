@@ -42,6 +42,26 @@ import type { ConfigSet } from '../config/config-set'
 
 import { updateOutput } from './compiler-utils'
 
+const moduleKindNamesCache = new WeakMap<TTypeScript, ReadonlyMap<number, string>>()
+
+const moduleKindName = (tsInstance: TTypeScript, kind: ts.ModuleKind | undefined): string => {
+  if (kind === undefined) {
+    return 'unset'
+  }
+  let names = moduleKindNamesCache.get(tsInstance)
+  if (!names) {
+    const moduleKind = tsInstance.ModuleKind
+    names = new Map(
+      (Object.keys(moduleKind) as Array<keyof typeof moduleKind>)
+        .filter((name) => Number.isNaN(Number(name)))
+        .map((name) => [moduleKind[name] as number, name]),
+    )
+    moduleKindNamesCache.set(tsInstance, names)
+  }
+
+  return names.get(kind) ?? String(kind)
+}
+
 const assertCompilerOptionsWithJestTransformMode = (
   compilerOptions: ts.CompilerOptions,
   isEsmMode: boolean,
@@ -90,6 +110,13 @@ export class TsCompiler implements TsCompilerInstance {
    * @internal
    */
   private readonly _releasedTestFileNames = new Set<string>()
+  /**
+   * One warning per overridden tsconfig value per process, so separate compiler
+   * instances and repeated compilations do not repeat it for every file.
+   *
+   * @internal
+   */
+  private static readonly _warnedCompilerOptionOverrides = new Set<string>()
   /**
    * The test file to release when another one is compiled
    *
@@ -379,11 +406,39 @@ export class TsCompiler implements TsCompilerInstance {
     return supportsCustomConditions ? userCustomConditions : undefined
   }
 
+  /**
+   * ts-jest replaces some tsconfig values so Jest can load the result, for
+   * example `module: NodeNext` becomes `CommonJS` unless ESM mode is on.
+   * Say so once, with the docs link, instead of changing the file quietly.
+   *
+   * @internal
+   */
+  private warnWhenCompilerOptionOverridden(option: string, from: string, to: string): void {
+    if (from === to || TsCompiler._warnedCompilerOptionOverrides.has(option)) {
+      return
+    }
+
+    TsCompiler._warnedCompilerOptionOverrides.add(option)
+    this._logger.warn(interpolate(Errors.OverriddenCompilerOption, { option, from, to }))
+  }
+
   getCompiledOutput(fileContent: string, fileName: string, options: TsJestCompileOptions): CompiledOutput {
     const isEsmMode = this.configSet.useESM && options.supportsStaticESM
     this._compilerOptions = this.fixupCompilerOptionsForModuleKind(this._initialCompilerOptions, isEsmMode)
     const moduleKind = this._initialCompilerOptions.module
     const currentModuleKind = this._compilerOptions.module
+    const isSkippedJsFile =
+      Boolean(this._languageService) && JS_JSX_REGEX.test(fileName) && !this._compilerOptions.allowJs
+    const usesFixedUpCompilerOptions =
+      !isSkippedJsFile &&
+      (Boolean(this._languageService) || !isModernNodeModuleKind(this._initialCompilerOptions.module))
+    if (usesFixedUpCompilerOptions) {
+      this.warnWhenCompilerOptionOverridden(
+        'module',
+        moduleKindName(this._ts, moduleKind),
+        moduleKindName(this._ts, currentModuleKind),
+      )
+    }
     // Without this, a Program rebuilt for one compile's module kind would be
     // reused on the next compile when that compile expects a different kind.
     const moduleKindChangedSinceLastCompile =
