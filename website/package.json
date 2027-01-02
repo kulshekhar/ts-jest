@@ -49,7 +49,7 @@
   "overrides": {
     "tinypool": "^2.2.0",
     "websocket-driver": "^0.8.3",
-    "serialize-javascript": "^7.1.5",
+    "serialize-javascript": "^7.1.6",
     "sharp": "^0.35.6",
     "css-what": "^8.1.0",
     "uuid@<11.1.1": "^11.1.1",
