@@ -987,22 +987,7 @@ describe('TsCompiler', () => {
         },
       )
 
-      // Regression coverage for the case where ts-jest is running against a
-      // TypeScript version (4.3 - 4.9) that predates ModuleResolutionKind.Bundler.
-      // The peerDependency range is `>=4.3 <7`, so this matters: on those
-      // versions `ts.ModuleResolutionKind.Bundler` is `undefined` at runtime
-      // and the ESM-path Node16/NodeNext substitution must fall back to Node10
-      // rather than returning an undefined moduleResolution. Simulated by
-      // constructing a ts-like module whose ModuleResolutionKind has Bundler
-      // stripped, then exercising the private resolver directly.
-      describe('moduleResolution fallback when ModuleResolutionKind.Bundler is unavailable (TypeScript < 5.0)', () => {
-        /**
-         * Build a TsCompiler whose `_ts` reference simulates a TypeScript runtime
-         * predating `ModuleResolutionKind.Bundler` (TS 4.3 - 4.9). Used by the
-         * tests in this describe block to verify the ESM-path Node16/NodeNext
-         * substitution falls back to Node10 rather than returning `undefined`
-         * when Bundler is missing from the runtime enum.
-         */
+      describe('moduleResolution fallback when a custom compiler omits ModuleResolutionKind.Bundler', () => {
         function buildCompilerWithoutBundler(): TsCompiler {
           const configSet = createConfigSet({ tsJestConfig: baseTsJestConfig })
           const compiler = new TsCompiler(configSet, new Map())
@@ -1036,7 +1021,7 @@ describe('TsCompiler', () => {
           expect(resolved).toBe(ts.ModuleResolutionKind.Node10)
         })
 
-        test('preserves explicitly supplied Node10/Classic (the user-supplied-Bundler branch is unreachable on TS < 5)', () => {
+        test('preserves explicitly supplied Node10/Classic', () => {
           const compiler = buildCompilerWithoutBundler()
           for (const userKind of [ts.ModuleResolutionKind.Node10, ts.ModuleResolutionKind.Classic]) {
             // @ts-expect-error testing purpose: invoking a private method directly
