@@ -1,0 +1,1 @@
+"use strict";(self.webpackChunkts_jest_docs=self.webpackChunkts_jest_docs||[]).push([["2820"],{7431(e){e.exports=JSON.parse('{"metadata":{"permalink":"/ts-jest/pr-preview/pr-5626/blog","page":1,"postsPerPage":10,"totalPages":1,"totalCount":0,"blogDescription":"Blog","blogTitle":"Blog"}}')}}]);
