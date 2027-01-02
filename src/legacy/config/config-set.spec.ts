@@ -12,7 +12,6 @@ import { logTargetMock } from '../../__helpers__/mocks'
 import type { TsConfigCompilerOptionsJson } from '../../config/types'
 import type { AstTransformerDesc, TsJestTransformerOptions } from '../../types'
 import { stringify } from '../../utils'
-import * as _backports from '../../utils/backports'
 import { getPackageVersion } from '../../utils/get-package-version'
 import { Deprecations, Errors, interpolate } from '../../utils/messages'
 import { normalizeSlashes } from '../../utils/normalize-slashes'
@@ -20,7 +19,6 @@ import { sha1 } from '../../utils/sha1'
 
 import { ConfigSet, IGNORE_DIAGNOSTIC_CODES, MY_DIGEST, TS_JEST_OUT_DIR } from './config-set'
 
-jest.mock('../../utils/backports')
 jest.mock('../index')
 jest.mock('../../utils/get-package-version')
 
@@ -32,13 +30,6 @@ jest.mock('typescript', () => {
     ...actualModule,
   }
 })
-
-const backports = jest.mocked(_backports)
-
-backports.backportJestConfig.mockImplementation((_, config) => ({
-  ...config,
-  __backported: true,
-}))
 
 describe('config-set', () => {
   beforeEach(() => {
@@ -1206,6 +1197,46 @@ describe('config-set', () => {
       })
     })
   }) // readTsConfig
+
+  describe('runtime option compatibility', () => {
+    it.each([
+      { alias: 'tsConfig', options: { tsConfig: { target: 'ES2015' } } },
+      { alias: 'tsConfigFile', options: { tsConfigFile: 'missing-tsconfig.json' } },
+      { alias: 'enableTsDiagnostics', options: { enableTsDiagnostics: false } },
+      { alias: 'useBabelrc', options: { useBabelrc: true } },
+      { alias: 'globals.__TS_CONFIG__', globals: { __TS_CONFIG__: { target: 'ES2015' } } },
+      { alias: 'globals.__TRANSFORM_HTML__', globals: { __TRANSFORM_HTML__: true } },
+    ])('should preserve runtime defaults when $alias is present', ({ options, globals }) => {
+      const defaults = createConfigSet()
+      const configSet = createConfigSet({
+        jestConfig: { globals: { ...globals } },
+        tsJestConfig: { useESM: true, ...options },
+      })
+
+      expect(configSet.useESM).toBe(true)
+      expect(configSet.parsedTsConfig).toEqual(defaults.parsedTsConfig)
+      expect(configSet.shouldReportDiagnostics('index.ts')).toBe(true)
+      expect(configSet.babelConfig).toBeUndefined()
+      expect(configSet.shouldStringifyContent('index.html')).toBe(false)
+    })
+
+    it('should ignore deprecated runtime option aliases', () => {
+      const options = { tsconfig: { isolatedModules: false }, diagnostics: false, typeCheck: false, skipBabel: false }
+      const configSet = createConfigSet({ tsJestConfig: options })
+
+      expect(configSet.isolatedModules).toBe(false)
+      expect(configSet.babelConfig).toBeUndefined()
+      expect(configSet.shouldReportDiagnostics('index.ts')).toBe(false)
+    })
+
+    it('should retain globals configuration and top-level isolatedModules', () => {
+      const configSet = createConfigSet({
+        jestConfig: { globals: { 'ts-jest': { tsconfig: { isolatedModules: false }, isolatedModules: true } } },
+      })
+
+      expect(configSet.isolatedModules).toBe(true)
+    })
+  })
 
   describe('diagnostics', () => {
     it.each([' \tTS1009 \t,\n TS2571 , , 4072, TS1009,\t', [' \tTS1009 , TS2571\n', 4072, 'TS1009', ' ', '']])(
